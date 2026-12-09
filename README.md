@@ -8,6 +8,7 @@
 |---|---|
 | フロントエンド | Angular 21（standalone / signals / Reactive Forms / Router） |
 | モバイル | Flutter 3.50（iOS / Android / macOS。Spring Boot と直接通信。詳しくは [mobile/README.md](mobile/README.md)） |
+| iOS ネイティブ | Swift 6 / SwiftUI（iOS 17 以降。Flutter 版を移植したもの。詳しくは [ios/README.md](ios/README.md)） |
 | バックエンド | Spring Boot 4.2（Spring Web MVC / Spring Data JPA / Bean Validation / Spring Security / Spring Mail） |
 | DB | SQLite（`sqlite-jdbc` + Hibernate `SQLiteDialect`） |
 | メール（開発用） | [Mailpit](https://mailpit.axllent.org/)（SMTP: `localhost:1025`、受信箱: http://localhost:8025） |
@@ -101,6 +102,7 @@ TODO 画面 (/todos)  ◀──────────────────�
 │       ├── mail/MailService.java             各種メール送信
 │       └── todo/                             TODO（ユーザーごと）
 ├── mobile/                      Flutter（Angular 版と同じ機能。接続先の設定・サインイン情報の端末保存付き）
+├── ios/                         Swift / SwiftUI（Flutter 版と同じ機能・同じ動きの iOS ネイティブ版）
 └── frontend/                    Angular (port 4200)
     ├── proxy.conf.json          /api → localhost:8080 へ転送
     └── src/app/
@@ -177,6 +179,11 @@ flutter run
 新規登録はメールの 6 桁の確認コードをアプリに入力して完了します。パスワード再設定・メールアドレス変更のメールに届く URL は Angular 版の画面を指すので、
 Flutter 版ではアプリの「メールの URL を入力」画面に貼り付けて使います。
 詳しくは [mobile/README.md](mobile/README.md) を参照してください。
+
+### 5. SwiftUI 版（任意）
+
+`ios/TodoApp.xcodeproj` を Xcode で開いて実行します（スキーム `TodoApp`）。使い方は Flutter 版と同じです。
+詳しくは [ios/README.md](ios/README.md) を参照してください。
 
 ### 本番の SMTP サーバーを使う場合
 
@@ -258,6 +265,7 @@ app.mail-from=no-reply@example.com
 cd backend && ./mvnw test      # テストは target/test-todo.db を使用。メール送信はモック
 cd frontend && npm test
 cd mobile && flutter test
+cd ios && xcodebuild test -project TodoApp.xcodeproj -scheme TodoApp -destination 'platform=iOS Simulator,name=iPhone 16'
 ```
 
 ## 本番運用で検討すること

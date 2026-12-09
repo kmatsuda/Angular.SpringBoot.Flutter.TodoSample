@@ -10,3 +10,8 @@
 
 # ログ
 *.log
+
+# Xcode（ios/）
+xcuserdata/
+DerivedData/
+*.xcuserstate
