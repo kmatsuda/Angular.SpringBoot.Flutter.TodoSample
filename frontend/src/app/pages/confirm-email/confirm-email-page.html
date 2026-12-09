@@ -1,0 +1,33 @@
+<main class="container narrow">
+  <h1>メールアドレス変更の確認</h1>
+
+  @if (errorMessage(); as msg) {
+    <div class="alert">{{ msg }}</div>
+  }
+
+  <section class="card">
+    @switch (state()) {
+      @case ('checking') {
+        <p>URL を確認しています...</p>
+      }
+      @case ('ready') {
+        <p>メールアドレスを <strong>{{ newEmail() }}</strong> に変更します。</p>
+        <div class="actions">
+          <button type="button" class="primary" [disabled]="submitting()" (click)="confirm()">変更を確定する</button>
+        </div>
+      }
+      @case ('done') {
+        <div class="notice">メールアドレスを <strong>{{ newEmail() }}</strong> に変更しました。次回から新しいアドレスでサインインしてください。</div>
+      }
+    }
+    @if (state() !== 'checking' && state() !== 'ready') {
+      <div class="links">
+        @if (signedIn()) {
+          <a routerLink="/todos">TODO 画面へ</a>
+        } @else {
+          <a routerLink="/signin">サインイン画面へ</a>
+        }
+      </div>
+    }
+  </section>
+</main>

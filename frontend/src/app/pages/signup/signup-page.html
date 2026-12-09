@@ -1,0 +1,93 @@
+<main class="container narrow">
+  <h1>新規ユーザー登録</h1>
+
+  @if (notice(); as msg) {
+    <div class="notice">{{ msg }}</div>
+  }
+  @if (errorMessage(); as msg) {
+    <div class="alert">{{ msg }}</div>
+  }
+
+  <section class="card">
+    @if (sentTo(); as email) {
+      <h2>確認コードを入力</h2>
+      <p><strong>{{ email }}</strong> 宛てに 6 桁の確認コードを送信しました（有効期限は 30 分です）。</p>
+      <p>確認コードとパスワードを入力して、登録を完了してください。</p>
+      <form [formGroup]="codeForm" (ngSubmit)="activate()">
+        <!-- パスワードマネージャーがメールアドレスと紐づけて保存できるようにする -->
+        <input type="email" [value]="email" autocomplete="username" hidden readonly />
+        <label>
+          確認コード（6 桁）
+          <input
+            type="text"
+            formControlName="code"
+            class="code"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            maxlength="6"
+            placeholder="123456"
+          />
+        </label>
+        @if (codeForm.controls.code.touched && codeForm.controls.code.errors; as e) {
+          <div class="field-error">
+            @if (e['required']) { 確認コードは必須です } @else { 確認コードは6桁の数字で入力してください }
+          </div>
+        }
+
+        <label>
+          パスワード
+          <input type="password" formControlName="password" autocomplete="new-password" />
+          <span class="hint">{{ hint }}</span>
+        </label>
+        @if (codeForm.controls.password.touched && codeForm.controls.password.errors; as e) {
+          <div class="field-error">
+            @if (e['required']) { パスワードは必須です } @else if (e['pattern']) { {{ hint }} }
+          </div>
+        }
+
+        <label>
+          パスワード（確認のためもう一度）
+          <input type="password" formControlName="passwordConfirm" autocomplete="new-password" />
+        </label>
+        @if (codeForm.controls.passwordConfirm.touched) {
+          @if (codeForm.controls.passwordConfirm.errors?.['required']) {
+            <div class="field-error">確認用パスワードは必須です</div>
+          } @else if (codeForm.errors?.['mismatch']) {
+            <div class="field-error">パスワードと確認用パスワードが一致しません</div>
+          }
+        }
+
+        <div class="actions">
+          <button type="submit" class="primary" [disabled]="submitting()">登録を完了する</button>
+        </div>
+      </form>
+      <p class="hint below-form">メールが届かない場合は、迷惑メールフォルダーをご確認いただくか、確認コードを再送してください。</p>
+      <div class="actions">
+        <button type="button" (click)="resend()" [disabled]="submitting()">確認コードを再送する</button>
+        <button type="button" (click)="changeEmail()" [disabled]="submitting()">メールアドレスを変更する</button>
+      </div>
+    } @else {
+      <p>登録するメールアドレスを入力してください。6 桁の確認コードをお送りします。</p>
+      <form [formGroup]="emailForm" (ngSubmit)="sendCode()">
+        <label>
+          メールアドレス
+          <input type="email" formControlName="email" autocomplete="email" placeholder="例: taro@example.com" />
+        </label>
+        @if (emailForm.controls.email.touched && emailForm.controls.email.errors; as e) {
+          <div class="field-error">
+            @if (e['required']) { メールアドレスは必須です }
+            @if (e['email']) { メールアドレスの形式が正しくありません }
+            @if (e['maxlength']) { メールアドレスは254文字以内で入力してください }
+          </div>
+        }
+        <div class="actions">
+          <button type="submit" class="primary" [disabled]="submitting()">確認コードを送信</button>
+        </div>
+      </form>
+    }
+
+    <div class="links">
+      <a routerLink="/signin">サインイン画面に戻る</a>
+    </div>
+  </section>
+</main>

@@ -1,0 +1,44 @@
+<main class="container narrow">
+  <h1>サインイン</h1>
+
+  @if (withdrawn()) {
+    <div class="notice">退会手続きが完了しました。ご利用ありがとうございました。</div>
+  } @else if (expired()) {
+    <div class="notice">サインインの有効期限が切れたか、別の場所でパスワードが変更されました。もう一度サインインしてください。</div>
+  }
+  @if (errorMessage(); as msg) {
+    <div class="alert">{{ msg }}</div>
+  }
+
+  <section class="card">
+    <form [formGroup]="form" (ngSubmit)="submit()">
+      <label>
+        メールアドレス
+        <input type="email" formControlName="email" autocomplete="username" />
+      </label>
+      @if (form.controls.email.touched && form.controls.email.errors; as e) {
+        <div class="field-error">
+          @if (e['required']) { メールアドレスは必須です }
+          @if (e['email']) { メールアドレスの形式が正しくありません }
+        </div>
+      }
+
+      <label>
+        パスワード
+        <input type="password" formControlName="password" autocomplete="current-password" />
+      </label>
+      @if (form.controls.password.touched && form.controls.password.errors?.['required']) {
+        <div class="field-error">パスワードは必須です</div>
+      }
+
+      <div class="actions">
+        <button type="submit" class="primary" [disabled]="submitting()">サインイン</button>
+      </div>
+    </form>
+
+    <div class="links">
+      <a routerLink="/forgot-password">パスワードを忘れた方はこちら</a>
+      <a routerLink="/signup">新規ユーザー登録はこちら</a>
+    </div>
+  </section>
+</main>

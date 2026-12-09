@@ -1,0 +1,10 @@
+.list-header { display: flex; justify-content: space-between; align-items: center; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; min-width: 640px; border-collapse: collapse; }
+th, td { text-align: left; padding: 8px; border-bottom: 1px solid #eee; vertical-align: top; }
+th { background: #fafafa; font-size: 0.85rem; }
+tr.done .title { text-decoration: line-through; color: #999; }
+tr.editing { background: #fff8e1; }
+.date { white-space: nowrap; font-size: 0.85rem; color: #666; }
+.empty { text-align: center; color: #999; }
+.row-actions button { white-space: nowrap; }

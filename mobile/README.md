@@ -1,0 +1,121 @@
+# Flutter 版 TODO アプリ（mobile/）
+
+Angular 版（`frontend/`）と同じ機能を持つ Flutter アプリです。Spring Boot（`backend/`）の REST API を**直接**呼び出します。
+
+| 項目 | 内容 |
+|---|---|
+| Flutter | 3.50（Dart 3.14）。Material は `material_ui` パッケージを使用 |
+| 対象 | iOS / Android / macOS（動作確認は iOS シミュレーター） |
+| 主なパッケージ | `shared_preferences`（接続先）、`flutter_secure_storage`（メールアドレス・パスワード）、`intl`（日時表示） |
+
+## 起動方法
+
+バックエンドと Mailpit を起動しておきます（ルートの [README](../README.md) 参照）。
+
+```bash
+cd mobile
+flutter pub get
+flutter run            # 起動中のシミュレーター / エミュレーターで実行
+```
+
+## 画面と流れ
+
+```
+起動
+ ├─ 接続先が未保存 ──▶ 接続先サーバーの設定 ──(接続できたら保存)──┐
+ └─ 接続先が保存済み ─▶ 接続を確認 ─(失敗)─▶ 接続先サーバーの設定  │
+                         │                                        │
+                         ▼                                        ▼
+            保存済みのメールアドレスとパスワードがあれば自動でサインイン
+                 ├─ 成功 ─▶ TODO 画面
+                 └─ なし・失敗 ─▶ サインイン画面（以降は Angular 版と同じ）
+```
+
+サインイン後の画面（TODO・パスワード変更・アカウント設定）は、Angular 版のヘッダーにあるリンクとサインアウトを、左上のメニュー（ドロワー）にまとめています。
+
+| Angular 版 | Flutter 版 |
+|---|---|
+| `/signin` サインイン | サインイン画面（接続先の変更リンクを追加） |
+| `/signup` 新規ユーザー登録 | 新規ユーザー登録（メールアドレス → 6 桁の確認コードとパスワード） |
+| `/forgot-password` パスワードの再設定 | パスワードの再設定 |
+| `/reset-password` 新しいパスワードの設定 | 新しいパスワードの設定（`ResetPasswordPage`） |
+| `/confirm-email` メールアドレス変更の確認 | メールアドレス変更の確認 |
+| `/todos` TODO 画面 | TODO 画面（上に登録・編集フォーム、下に一覧） |
+| `/password` パスワード変更 | パスワード変更 |
+| `/account` アカウント設定 | アカウント設定（メールアドレス変更・退会） |
+| — | **接続先サーバーの設定**（Flutter 版だけ） |
+| — | **メールの URL を入力**（Flutter 版だけ） |
+
+### メールに届く URL について
+
+新規登録は URL を使いません。メールで届く 6 桁の確認コードを新規登録画面に入力します
+（iOS ではキーボードの上に届いたコードが候補として出ることがあります）。
+
+パスワード再設定・メールアドレス変更のメールの URL は Angular 版の画面（`app.frontend-base-url`、既定は `http://localhost:4200/...`）を指しています。
+Flutter 版では、その URL をコピーして「メールの URL を入力」画面に貼り付けると、URL のパス（`reset-password` / `confirm-email`）から用途を判断し、
+URL 中のトークンを使って該当の画面を開きます。
+
+## 端末に保存するもの
+
+| 内容 | 保存先 | 保存・削除のタイミング |
+|---|---|---|
+| 接続先サーバーの URL | SharedPreferences | 接続できたときに保存 |
+| メールアドレス（ユーザー ID） | FlutterSecureStorage（iOS / macOS はキーチェーン、Android は暗号化） | サインイン・登録完了・パスワード再設定に成功したときに保存。メールアドレス変更を確定すると新しいアドレスに更新 |
+| パスワード | 同上 | 上と同じタイミングで保存。パスワード変更で更新 |
+
+- **サインアウト**するとパスワードだけを消します（次回は自動でサインインせず、メールアドレスは入力済みで表示）。
+- **退会**するとメールアドレスもパスワードも消します。
+- **別のサーバーに接続し直す**と、前のサーバー用のサインイン情報を消します。
+- 保存したパスワードでサインインできなかったとき（他の端末でパスワードが変わった など）は、回数制限にかからないようパスワードを消します。
+
+## 通信の仕組み（`lib/api/api_client.dart`）
+
+Angular 版はブラウザと HttpClient が自動で行っていることを、Flutter 版では自前で行っています。
+
+- **Cookie**: サーバーが返す `JSESSIONID`（セッション）と `XSRF-TOKEN`（CSRF トークン）をメモリに保持し、次のリクエストで送り返します。
+- **CSRF**: POST / PUT / DELETE には `X-XSRF-TOKEN` ヘッダーを付けます。トークンがまだ無いとき（起動直後・サインイン直後）は、先に `GET /api/auth/me` を呼んで受け取ります。403 のときは取り直して 1 回だけやり直します。
+- **セッション切れ**: 401 が返ったら保存済みのメールアドレスとパスワードで自動的にサインインし直して、元のリクエストをやり直します。サインインし直せなければサインイン画面へ移動します（Angular 版の 401 インターセプターに相当）。
+- セッションはアプリを終了すると消えます。次回の起動時は保存済みの認証情報で自動的にサインインします。
+
+## 接続先の例
+
+| 実行環境 | 接続先 |
+|---|---|
+| iOS シミュレーター / macOS | `http://localhost:8080` |
+| Android エミュレーター | `http://10.0.2.2:8080` |
+| 実機 | Mac の IP アドレス（例: `http://192.168.0.10:8080`）。Mac のファイアウォールで 8080 番ポートを許可 |
+
+開発用に HTTP 通信を許可しています。本番で HTTPS だけにする場合は、次の設定を外してください。
+
+- iOS: `ios/Runner/Info.plist` の `NSAppTransportSecurity` → `NSAllowsArbitraryLoads`
+- Android: `android/app/src/main/AndroidManifest.xml` の `android:usesCleartextTraffic="true"`
+- macOS: `macos/Runner/*.entitlements` に `com.apple.security.network.client`（ネットワーク利用の許可。HTTPS でも必要）
+
+## ディレクトリ構成
+
+```
+lib/
+├── main.dart                     起動（実機用の通信・保存先を組み立てる）
+├── app.dart                      MaterialApp・画面の振り分け（サインイン必須の画面のガード）
+├── app_scope.dart                画面からサービスを使うための InheritedNotifier
+├── routes.dart                   画面名と引数
+├── startup.dart                  起動画面（接続確認 → 自動サインイン）
+├── api/api_client.dart           REST API 呼び出し（Cookie・CSRF・401 の再サインイン）
+├── auth/auth_service.dart        接続先・認証・アカウント API とサインイン状態
+├── storage/local_store.dart      接続先・認証情報の保存
+├── todo/todo.dart                TODO のモデルと API 呼び出し
+├── shared/                       入力チェック・メール URL の読み取り・共通部品・サインイン後の枠
+└── pages/                        各画面
+test/
+├── fake_server.dart              Spring Boot の動き（セッション・CSRF・401）をまねる偽のサーバー
+├── logic_test.dart               URL 整形・入力チェック・通信（CSRF・再サインイン・保存）のテスト
+└── app_test.dart                 画面のテスト（初回起動〜TODO 登録、確認コードでの新規登録、自動サインイン など）
+```
+
+## テスト
+
+```bash
+cd mobile
+flutter analyze
+flutter test
+```

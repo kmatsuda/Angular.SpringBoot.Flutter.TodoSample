@@ -1,0 +1,86 @@
+<main class="container">
+  <h1>TODO 管理</h1>
+  <p class="subtitle">Angular + Spring Boot + SQLite CRUD サンプル</p>
+
+  @if (errorMessage(); as msg) {
+    <div class="alert">{{ msg }}</div>
+  }
+
+  <section class="card">
+    <h2>{{ editingId() === null ? '新規登録' : '編集 (ID: ' + editingId() + ')' }}</h2>
+    <form [formGroup]="form" (ngSubmit)="save()">
+      <label>
+        <span>タイトル <span class="required">*</span></span>
+        <input type="text" formControlName="title" placeholder="例: 牛乳を買う" />
+      </label>
+      @if (form.controls.title.touched && form.controls.title.errors; as e) {
+        <div class="field-error">
+          @if (e['required']) { タイトルは必須です }
+          @if (e['maxlength']) { タイトルは100文字以内で入力してください }
+        </div>
+      }
+
+      <label>
+        説明
+        <textarea formControlName="description" rows="3" placeholder="任意"></textarea>
+      </label>
+
+      <label class="checkbox">
+        <input type="checkbox" formControlName="completed" />
+        完了
+      </label>
+
+      <div class="actions">
+        <button type="submit" class="primary">{{ editingId() === null ? '登録' : '更新' }}</button>
+        @if (editingId() !== null) {
+          <button type="button" (click)="cancelEdit()">キャンセル</button>
+        }
+      </div>
+    </form>
+  </section>
+
+  <section class="card">
+    <div class="list-header">
+      <h2>一覧 ({{ todos().length }} 件)</h2>
+      <button type="button" (click)="load()">再読み込み</button>
+    </div>
+
+    @if (loading() && todos().length === 0) {
+      <p>読み込み中...</p>
+    } @else {
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID</th>
+              <th>完了</th>
+              <th>タイトル</th>
+              <th>説明</th>
+              <th>更新日時</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (todo of todos(); track todo.id) {
+              <tr [class.done]="todo.completed" [class.editing]="todo.id === editingId()">
+                <td>{{ todo.id }}</td>
+                <td><input type="checkbox" [checked]="todo.completed" (change)="toggleCompleted(todo)" /></td>
+                <td class="title">{{ todo.title }}</td>
+                <td>{{ todo.description }}</td>
+                <td class="date">{{ todo.updatedAt | date: 'yyyy/MM/dd HH:mm' }}</td>
+                <td class="row-actions">
+                  <button type="button" (click)="startEdit(todo)">編集</button>
+                  <button type="button" class="danger" (click)="remove(todo)">削除</button>
+                </td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="6" class="empty">データがありません</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+  </section>
+</main>

@@ -1,0 +1,38 @@
+body { margin: 0; font-family: system-ui, -apple-system, 'Hiragino Sans', 'Noto Sans JP', sans-serif; background: #f4f5f7; color: #222; }
+
+/* 画面共通 */
+.container { max-width: 960px; margin: 0 auto; padding: 24px 16px; }
+.container.narrow { max-width: 440px; }
+h1 { margin: 0; font-size: 1.6rem; }
+.subtitle { color: #666; margin-top: 4px; }
+h2 { font-size: 1.1rem; margin: 0 0 12px; }
+.card { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 16px; margin-top: 16px; }
+.card p { margin: 0 0 10px; line-height: 1.6; }
+a { color: #1565c0; }
+
+/* フォーム */
+form { display: flex; flex-direction: column; gap: 10px; }
+label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; font-size: 0.9rem; }
+label.checkbox { flex-direction: row; align-items: center; gap: 6px; }
+input[type='text'], input[type='email'], input[type='password'], textarea {
+  padding: 8px; border: 1px solid #ccc; border-radius: 4px; font: inherit; font-weight: normal;
+}
+.required { color: #d33; }
+.hint { color: #666; font-size: 0.8rem; font-weight: normal; }
+.field-error { color: #d33; font-size: 0.85rem; }
+.actions, .row-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.links { margin-top: 14px; font-size: 0.9rem; display: flex; flex-direction: column; gap: 6px; }
+
+/* メッセージ */
+.alert { background: #fdecea; color: #a12622; border: 1px solid #f5c2c0; padding: 10px 12px; border-radius: 6px; margin-top: 16px; }
+.notice { background: #e8f5e9; color: #1b5e20; border: 1px solid #b7dfb9; padding: 10px 12px; border-radius: 6px; margin-top: 16px; }
+
+/* ボタン */
+button { padding: 6px 14px; border: 1px solid #bbb; border-radius: 4px; background: #f7f7f7; cursor: pointer; font: inherit; color: #222; }
+button:hover { background: #eee; }
+button:disabled { opacity: 0.6; cursor: default; }
+button.primary { background: #1976d2; border-color: #1976d2; color: #fff; }
+button.primary:hover { background: #1565c0; }
+button.danger { color: #c62828; border-color: #e0a0a0; }
+input.code { font-size: 1.4rem; letter-spacing: 0.4em; font-family: ui-monospace, monospace; }
+.below-form { margin-top: 20px; }

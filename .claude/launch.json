@@ -1,0 +1,50 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "mailpit",
+      "runtimeExecutable": "/opt/homebrew/opt/mailpit/bin/mailpit",
+      "runtimeArgs": [],
+      "port": 8025
+    },
+    {
+      "name": "backend",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "-c",
+        "cd backend && export PATH=\"$(echo \"$PATH\" | tr ':' '\\n' | grep -v '^/usr/local/bin$' | paste -sd: -)\" JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home && ./mvnw spring-boot:run"
+      ],
+      "port": 8080
+    },
+    {
+      "name": "frontend",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "frontend",
+        "start"
+      ],
+      "port": 4200
+    },
+    {
+      "name": "backend-lan",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": [
+        "-c",
+        "cd backend && export PATH=\"$(echo \"$PATH\" | tr ':' '\\n' | grep -v '^/usr/local/bin$' | paste -sd: -)\" JAVA_HOME=/opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk/Contents/Home APP_FRONTEND_BASE_URL=\"http://$(ipconfig getifaddr en0):4200\" && ./mvnw spring-boot:run"
+      ],
+      "port": 8080
+    },
+    {
+      "name": "frontend-lan",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "frontend",
+        "run",
+        "start:lan"
+      ],
+      "port": 4200
+    }
+  ]
+}

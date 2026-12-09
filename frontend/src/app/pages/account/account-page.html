@@ -1,0 +1,71 @@
+<main class="container narrow">
+  <h1>アカウント設定</h1>
+  <p class="subtitle">現在のメールアドレス: <strong>{{ user()?.email }}</strong></p>
+
+  <section class="card">
+    <h2>メールアドレスの変更</h2>
+    @if (emailSentTo(); as sent) {
+      <div class="notice">
+        <strong>{{ sent }}</strong> に確認メールを送信しました。メールに記載の URL を開くと変更が完了します（有効期限 24 時間）。
+        変更が完了するまでは、現在のメールアドレスでサインインしてください。
+      </div>
+    }
+    @if (emailError(); as msg) {
+      <div class="alert">{{ msg }}</div>
+    }
+    <form [formGroup]="emailForm" (ngSubmit)="changeEmail()">
+      <label>
+        新しいメールアドレス
+        <input type="email" formControlName="newEmail" autocomplete="email" />
+      </label>
+      @if (emailForm.controls.newEmail.touched && emailForm.controls.newEmail.errors; as e) {
+        <div class="field-error">
+          @if (e['required']) { 新しいメールアドレスは必須です }
+          @if (e['email']) { メールアドレスの形式が正しくありません }
+          @if (e['maxlength']) { メールアドレスは254文字以内で入力してください }
+        </div>
+      }
+      <label>
+        現在のパスワード
+        <input type="password" formControlName="currentPassword" autocomplete="current-password" />
+      </label>
+      @if (emailForm.controls.currentPassword.touched && emailForm.controls.currentPassword.errors?.['required']) {
+        <div class="field-error">現在のパスワードは必須です</div>
+      }
+      <div class="actions">
+        <button type="submit" class="primary" [disabled]="emailSubmitting()">確認メールを送信</button>
+      </div>
+    </form>
+  </section>
+
+  <section class="card">
+    <h2>退会</h2>
+    <p>退会すると、アカウントと登録した TODO がすべて削除されます。元に戻すことはできません。</p>
+    @if (withdrawError(); as msg) {
+      <div class="alert">{{ msg }}</div>
+    }
+    <form [formGroup]="withdrawForm" (ngSubmit)="withdraw()">
+      <label>
+        現在のパスワード
+        <input type="password" formControlName="currentPassword" autocomplete="current-password" />
+      </label>
+      @if (withdrawForm.controls.currentPassword.touched && withdrawForm.controls.currentPassword.errors?.['required']) {
+        <div class="field-error">現在のパスワードは必須です</div>
+      }
+      <label class="checkbox">
+        <input type="checkbox" formControlName="agreed" />
+        TODO がすべて削除されることを理解しました
+      </label>
+      @if (withdrawForm.controls.agreed.touched && withdrawForm.controls.agreed.invalid) {
+        <div class="field-error">確認のためチェックを入れてください</div>
+      }
+      <div class="actions">
+        <button type="submit" class="danger" [disabled]="withdrawSubmitting()">退会する</button>
+      </div>
+    </form>
+  </section>
+
+  <div class="links">
+    <a routerLink="/todos">TODO 画面に戻る</a>
+  </div>
+</main>

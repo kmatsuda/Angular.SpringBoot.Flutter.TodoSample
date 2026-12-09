@@ -1,0 +1,16 @@
+<header class="app-header">
+  <div class="inner">
+    <a class="brand" routerLink="/todos">TODO 管理</a>
+    @if (auth.user(); as user) {
+      <nav>
+        <a routerLink="/todos" routerLinkActive="active">TODO</a>
+        <a routerLink="/password" routerLinkActive="active">パスワード変更</a>
+        <a routerLink="/account" routerLinkActive="active">アカウント設定</a>
+      </nav>
+      <span class="user">{{ user.email }}</span>
+      <button type="button" (click)="signOut()">サインアウト</button>
+    }
+  </div>
+</header>
+
+<router-outlet />

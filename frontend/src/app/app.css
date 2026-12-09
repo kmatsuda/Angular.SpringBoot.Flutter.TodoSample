@@ -1,0 +1,8 @@
+.app-header { background: #1f2937; color: #fff; }
+.inner { max-width: 960px; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.brand { color: #fff; font-weight: 700; text-decoration: none; margin-right: auto; }
+nav { display: flex; gap: 12px; }
+nav a { color: #cbd5e1; text-decoration: none; font-size: 0.9rem; }
+nav a:hover, nav a.active { color: #fff; text-decoration: underline; }
+.user { font-size: 0.85rem; color: #cbd5e1; overflow-wrap: anywhere; }
+button { padding: 4px 10px; font-size: 0.85rem; }

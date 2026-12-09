@@ -1,0 +1,12 @@
+# macOS
+.DS_Store
+
+# Claude Code の個人設定（launch.json は共有する）
+.claude/settings.local.json
+
+# 実行時に作られる SQLite データベース（ユーザー情報を含む）
+*.db
+*.db-journal
+
+# ログ
+*.log
