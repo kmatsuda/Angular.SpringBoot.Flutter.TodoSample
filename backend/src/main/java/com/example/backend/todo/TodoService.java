@@ -5,6 +5,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 /** TODO の CRUD。すべての操作はサインイン中ユーザーの TODO に限定する */
 @Service
@@ -13,20 +15,29 @@ public class TodoService {
 
     private final TodoRepository repository;
     private final AppUserRepository users;
+    private final TodoImageRepository images;
 
-    public TodoService(TodoRepository repository, AppUserRepository users) {
+    public TodoService(TodoRepository repository, AppUserRepository users, TodoImageRepository images) {
         this.repository = repository;
         this.users = users;
+        this.images = images;
     }
 
     @Transactional(readOnly = true)
     public List<Todo> findAll(Long userId) {
-        return repository.findAllByUserIdOrderByIdDesc(userId);
+        List<Todo> todos = repository.findAllByUserIdOrderByIdDesc(userId);
+        Map<Long, List<Long>> imageIds = images.findRefsByUserId(userId).stream()
+                .collect(Collectors.groupingBy(TodoImageRepository.ImageRef::todoId,
+                        Collectors.mapping(TodoImageRepository.ImageRef::id, Collectors.toList())));
+        todos.forEach(todo -> todo.setImageIds(imageIds.getOrDefault(todo.getId(), List.of())));
+        return todos;
     }
 
     @Transactional(readOnly = true)
     public Todo findById(Long userId, Long id) {
-        return repository.findByIdAndUserId(id, userId).orElseThrow(() -> new TodoNotFoundException(id));
+        Todo todo = repository.findByIdAndUserId(id, userId).orElseThrow(() -> new TodoNotFoundException(id));
+        todo.setImageIds(images.findIdsByTodoId(id));
+        return todo;
     }
 
     public Todo create(Long userId, TodoRequest request) {
@@ -43,7 +54,9 @@ public class TodoService {
     }
 
     public void delete(Long userId, Long id) {
-        repository.delete(findById(userId, id));
+        Todo todo = findById(userId, id);
+        images.deleteAllByTodoId(id);
+        repository.delete(todo);
     }
 
     private void apply(Todo todo, TodoRequest request) {
