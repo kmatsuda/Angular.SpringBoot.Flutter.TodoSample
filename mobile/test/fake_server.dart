@@ -108,6 +108,26 @@ class FakeServer implements HttpTransport {
         todos.add(todo);
         return respond(201, todo);
     }
+    final item = RegExp(r'^/api/todos/(\d+)$').firstMatch(uri.path);
+    if (item != null) {
+      final id = int.parse(item.group(1)!);
+      final index = todos.indexWhere((t) => t['id'] == id);
+      if (index < 0) return respond(404);
+      switch (method) {
+        case 'PUT':
+          todos[index] = {
+            ...todos[index],
+            'title': json!['title'],
+            'description': json['description'],
+            'completed': json['completed'] ?? false,
+            'updatedAt': '2026-12-09T11:00:00',
+          };
+          return respond(200, todos[index]);
+        case 'DELETE':
+          todos.removeAt(index);
+          return respond(204);
+      }
+    }
     return respond(404);
   }
 }

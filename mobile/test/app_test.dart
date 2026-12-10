@@ -41,10 +41,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(store.password, 'password1');
 
-    // TODO 画面
+    // TODO 一覧 → ＋ で新規追加画面 → 保存で一覧に戻る
     expect(find.text('一覧 (0 件)'), findsOneWidget);
+    await tester.tap(find.byTooltip('新規追加'));
+    await tester.pumpAndSettle();
+    expect(find.text('TODO 新規追加'), findsOneWidget);
     await tester.enterText(find.widgetWithText(TextFormField, 'タイトル *'), '牛乳を買う');
-    await tester.tap(find.widgetWithText(FilledButton, '登録'));
+    await tester.tap(find.widgetWithText(FilledButton, '保存'));
     await tester.pumpAndSettle();
     expect(find.text('一覧 (1 件)'), findsOneWidget);
     expect(find.text('牛乳を買う'), findsOneWidget);
@@ -95,11 +98,23 @@ void main() {
     expect(find.text('一覧 (0 件)'), findsOneWidget);
   });
 
-  testWidgets('TODO 画面: 入力中に画面をスクロールするとキーボードを閉じる', (tester) async {
-    await startApp(
-      tester,
-      MemoryLocalStore(serverUrl: 'http://localhost:8080', email: 'taro@example.com', password: 'password1'),
-    );
+  Future<void> signedIn(WidgetTester tester) => startApp(
+    tester,
+    MemoryLocalStore(serverUrl: 'http://localhost:8080', email: 'taro@example.com', password: 'password1'),
+  );
+
+  Future<void> addTodo(WidgetTester tester, String title) async {
+    await tester.tap(find.byTooltip('新規追加'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextFormField, 'タイトル *'), title);
+    await tester.tap(find.widgetWithText(FilledButton, '保存'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('新規追加画面: 入力中に画面をスクロールするとキーボードを閉じる', (tester) async {
+    await signedIn(tester);
+    await tester.tap(find.byTooltip('新規追加'));
+    await tester.pumpAndSettle();
     final title = find.widgetWithText(TextFormField, 'タイトル *');
     await tester.tap(title);
     await tester.enterText(title, '牛乳を買う');
@@ -107,10 +122,79 @@ void main() {
     expect(tester.testTextInput.isVisible, isTrue);
 
     // 内容が画面より短くても、ドラッグすればキーボードが閉じる
-    await tester.drag(find.text('一覧 (0 件)'), const Offset(0, -200));
+    await tester.drag(find.text('新規追加'), const Offset(0, -200));
     await tester.pumpAndSettle();
     expect(tester.testTextInput.isVisible, isFalse);
     expect(find.text('牛乳を買う'), findsOneWidget, reason: '入力した内容は残る');
+  });
+
+  testWidgets('新規追加画面: キャンセルは確認してから保存せずに一覧へ戻る', (tester) async {
+    await signedIn(tester);
+    await tester.tap(find.byTooltip('新規追加'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextFormField, 'タイトル *'), '牛乳を買う');
+
+    // 確認でキャンセルすると画面に残る
+    await tester.tap(find.widgetWithText(OutlinedButton, 'キャンセル'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('保存せずに一覧に戻りますか'), findsOneWidget);
+    await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('キャンセル')));
+    await tester.pumpAndSettle();
+    expect(find.text('TODO 新規追加'), findsOneWidget);
+
+    // 破棄して戻る
+    await tester.tap(find.widgetWithText(OutlinedButton, 'キャンセル'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('破棄して戻る'));
+    await tester.pumpAndSettle();
+    expect(find.text('一覧 (0 件)'), findsOneWidget);
+    expect(server.todos, isEmpty);
+  });
+
+  testWidgets('編集画面: タップで開いて保存すると一覧に反映される', (tester) async {
+    await signedIn(tester);
+    await addTodo(tester, '牛乳を買う');
+
+    await tester.tap(find.text('牛乳を買う'));
+    await tester.pumpAndSettle();
+    expect(find.text('TODO 編集'), findsOneWidget);
+    expect(find.text('編集 (ID: 1)'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextFormField, 'タイトル *'), '豆乳を買う');
+    await tester.tap(find.widgetWithText(FilledButton, '保存'));
+    await tester.pumpAndSettle();
+    expect(find.text('一覧 (1 件)'), findsOneWidget);
+    expect(find.text('豆乳を買う'), findsOneWidget);
+    expect(server.log, contains('PUT /api/todos/1'));
+  });
+
+  testWidgets('編集画面: キャンセルは確認してから変更せずに一覧へ戻る', (tester) async {
+    await signedIn(tester);
+    await addTodo(tester, '牛乳を買う');
+
+    await tester.tap(find.text('牛乳を買う'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextFormField, 'タイトル *'), '豆乳を買う');
+    await tester.tap(find.widgetWithText(OutlinedButton, 'キャンセル'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('破棄して戻る'));
+    await tester.pumpAndSettle();
+    expect(find.text('牛乳を買う'), findsOneWidget);
+    expect(server.log, isNot(contains('PUT /api/todos/1')));
+  });
+
+  testWidgets('編集画面: 削除は確認してから削除して一覧へ戻る', (tester) async {
+    await signedIn(tester);
+    await addTodo(tester, '牛乳を買う');
+
+    await tester.tap(find.text('牛乳を買う'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(OutlinedButton, '削除'));
+    await tester.pumpAndSettle();
+    expect(find.text('「牛乳を買う」を削除しますか？'), findsOneWidget);
+    await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('削除')));
+    await tester.pumpAndSettle();
+    expect(find.text('一覧 (0 件)'), findsOneWidget);
+    expect(server.todos, isEmpty);
   });
 
   testWidgets('保存済みの接続先に接続できないときは設定画面にエラーを出す', (tester) async {

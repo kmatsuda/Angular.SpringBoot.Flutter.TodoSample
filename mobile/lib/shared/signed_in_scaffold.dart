@@ -6,13 +6,16 @@ import '../routes.dart';
 /// サインイン後の画面の枠。Angular 版のヘッダー（TODO / パスワード変更 / アカウント設定 / メールアドレス / サインアウト）を
 /// ドロワーメニューにまとめる。
 class SignedInScaffold extends StatelessWidget {
-  const SignedInScaffold({super.key, required this.title, required this.current, required this.body});
+  const SignedInScaffold({super.key, required this.title, required this.current, required this.body, this.actions});
 
   final String title;
 
   /// 表示中の画面（メニューで強調する）
   final String current;
   final Widget body;
+
+  /// ナビゲーションバー右側のボタン
+  final List<Widget>? actions;
 
   @override
   Widget build(BuildContext context) {
@@ -35,7 +38,7 @@ class SignedInScaffold extends StatelessWidget {
     }
 
     return Scaffold(
-      appBar: AppBar(title: Text(title)),
+      appBar: AppBar(title: Text(title), actions: actions),
       drawer: Drawer(
         child: ListView(
           padding: EdgeInsets.zero,
