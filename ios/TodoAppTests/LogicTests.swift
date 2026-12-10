@@ -118,6 +118,22 @@ struct CommunicationTests {
         #expect(server.log[login..<create].contains("GET /api/auth/me"))
     }
 
+    @Test("TODO を更新・削除できる")
+    func updateAndDelete() async throws {
+        try await auth.login(email: "taro@example.com", password: "password1")
+        let created = try await todos.create(TodoRequest(title: "牛乳を買う", description: nil, completed: false))
+        let updated = try await todos.update(
+            created.id, TodoRequest(title: "牛乳を2本買う", description: "低脂肪", completed: true))
+        #expect(updated.title == "牛乳を2本買う")
+        let list = try await todos.list()
+        #expect(list.map(\.title) == ["牛乳を2本買う"])
+        #expect(list.first?.description == "低脂肪")
+        #expect(list.first?.completed == true)
+
+        try await todos.delete(created.id)
+        #expect(try await todos.list().isEmpty)
+    }
+
     @Test("確認コードで登録を完了すると、サインインして認証情報を保存する")
     func activate() async throws {
         _ = try await auth.register(email: "hanako@example.com")

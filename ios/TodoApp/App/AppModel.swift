@@ -22,13 +22,15 @@ nonisolated enum Route: Hashable {
     case resetPassword(token: String)
     case confirmEmail(token: String)
     case todos
+    /// TODO の新規追加（nil）・編集
+    case todoEdit(Todo? = nil)
     case password
     case account
 
     /// サインインが必要な画面（Angular 版の authGuard）
     var signedInOnly: Bool {
         switch self {
-        case .todos, .password, .account: true
+        case .todos, .todoEdit, .password, .account: true
         default: false
         }
     }

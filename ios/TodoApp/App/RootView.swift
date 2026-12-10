@@ -28,6 +28,7 @@ struct RootView: View {
         case .resetPassword(let token): ResetPasswordPage(token: token)
         case .confirmEmail(let token): ConfirmEmailPage(token: token)
         case .todos: TodosPage()
+        case .todoEdit(let todo): TodoEditPage(todo: todo)
         case .password: ChangePasswordPage()
         case .account: AccountPage()
         }

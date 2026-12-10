@@ -98,6 +98,23 @@ final class FakeServer: HTTPTransport {
             todos.append(todo)
             return respond(201, todo)
         default:
+            break
+        }
+        // /api/todos/{id} の更新・削除
+        guard path.hasPrefix("/api/todos/"), let id = Int(path.dropFirst("/api/todos/".count)),
+            let index = todos.firstIndex(where: { $0["id"] as? Int == id })
+        else { return respond(404) }
+        switch method {
+        case "PUT":
+            todos[index]["title"] = json["title"]!
+            todos[index]["description"] = json["description"] ?? NSNull()
+            todos[index]["completed"] = json["completed"] ?? false
+            todos[index]["updatedAt"] = "2026-12-09T11:00:00"
+            return respond(200, todos[index])
+        case "DELETE":
+            todos.remove(at: index)
+            return respond(204)
+        default:
             return respond(404)
         }
     }

@@ -1,7 +1,7 @@
 import Foundation
 
 /// サーバーから返される TODO
-nonisolated struct Todo: Decodable, Identifiable, Equatable {
+nonisolated struct Todo: Decodable, Identifiable, Hashable {
     let id: Int
     let title: String
     let description: String?
