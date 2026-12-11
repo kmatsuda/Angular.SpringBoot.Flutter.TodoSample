@@ -9,10 +9,7 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
-<<<<<<< Updated upstream
 	<key>UIUserInterfaceStyle</key>
 	<string>Light</string>
-=======
->>>>>>> Stashed changes
 </dict>
 </plist>

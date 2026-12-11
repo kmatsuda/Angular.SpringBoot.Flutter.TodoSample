@@ -220,11 +220,7 @@
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0;
-<<<<<<< Updated upstream
-				PRODUCT_BUNDLE_IDENTIFIER = com.example.TodoAppSwiftTests;
-=======
 				PRODUCT_BUNDLE_IDENTIFIER = com.lisonal.TodoApp;
->>>>>>> Stashed changes
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
@@ -370,11 +366,7 @@
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.0;
-<<<<<<< Updated upstream
-				PRODUCT_BUNDLE_IDENTIFIER = com.example.TodoAppSwiftTests;
-=======
 				PRODUCT_BUNDLE_IDENTIFIER = com.lisonal.TodoApp;
->>>>>>> Stashed changes
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
