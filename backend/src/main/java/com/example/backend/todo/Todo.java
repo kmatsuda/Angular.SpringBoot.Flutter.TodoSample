@@ -13,8 +13,10 @@ import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
+import jakarta.persistence.Transient;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 /** TODO テーブルに対応するエンティティ（ユーザーごとに所有） */
 @Entity
@@ -46,6 +48,10 @@ public class Todo {
     @Column(nullable = false)
     private LocalDateTime updatedAt;
 
+    /** 添付画像の id（古い順）。テーブルには持たず、TodoService が todo_images から詰める */
+    @Transient
+    private List<Long> imageIds = List.of();
+
     @PrePersist
     void onCreate() {
         createdAt = LocalDateTime.now();
@@ -68,4 +74,6 @@ public class Todo {
     public void setCompleted(boolean completed) { this.completed = completed; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public LocalDateTime getUpdatedAt() { return updatedAt; }
+    public List<Long> getImageIds() { return imageIds; }
+    public void setImageIds(List<Long> imageIds) { this.imageIds = imageIds; }
 }

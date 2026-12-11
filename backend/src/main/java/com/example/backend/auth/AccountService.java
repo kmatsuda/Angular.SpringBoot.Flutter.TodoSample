@@ -3,6 +3,7 @@ package com.example.backend.auth;
 import com.example.backend.common.ApiException;
 import com.example.backend.config.AppProperties;
 import com.example.backend.mail.MailService;
+import com.example.backend.todo.TodoImageRepository;
 import com.example.backend.todo.TodoRepository;
 import com.example.backend.user.AppUser;
 import com.example.backend.user.AppUserRepository;
@@ -45,15 +46,17 @@ public class AccountService {
     private final AppUserRepository users;
     private final UserTokenRepository tokens;
     private final TodoRepository todos;
+    private final TodoImageRepository todoImages;
     private final PasswordEncoder passwordEncoder;
     private final MailService mailService;
     private final AppProperties props;
 
     public AccountService(AppUserRepository users, UserTokenRepository tokens, TodoRepository todos,
-                          PasswordEncoder passwordEncoder, MailService mailService, AppProperties props) {
+                          TodoImageRepository todoImages, PasswordEncoder passwordEncoder, MailService mailService, AppProperties props) {
         this.users = users;
         this.tokens = tokens;
         this.todos = todos;
+        this.todoImages = todoImages;
         this.passwordEncoder = passwordEncoder;
         this.mailService = mailService;
         this.props = props;
@@ -194,12 +197,13 @@ public class AccountService {
 
     // ---------------------------------------------------------------- 退会
 
-    /** 退会: TODO・トークン・ユーザーをすべて削除する */
+    /** 退会: TODO（画像も）・トークン・ユーザーをすべて削除する */
     public void withdraw(Long userId, String currentPassword) {
         AppUser user = requireUser(userId);
         requireCurrentPassword(user, currentPassword);
         String email = user.getEmail();
 
+        todoImages.deleteAllByUserId(user.getId());
         todos.deleteAllByUserId(user.getId());
         tokens.deleteByUser(user);
         users.delete(user);

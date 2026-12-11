@@ -11,6 +11,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 
 import java.util.List;
 import java.util.Map;
@@ -41,6 +43,19 @@ public class GlobalExceptionHandler {
     @ResponseStatus(HttpStatus.UNAUTHORIZED)
     public Map<String, List<String>> handleAuthentication(AuthenticationException ex) {
         return Map.of("errors", List.of("メールアドレスまたはパスワードが正しくありません"));
+    }
+
+    /** 画像が大きすぎる（spring.servlet.multipart.max-file-size） */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    @ResponseStatus(HttpStatus.CONTENT_TOO_LARGE)
+    public Map<String, List<String>> handleTooLarge(MaxUploadSizeExceededException ex) {
+        return Map.of("errors", List.of("画像のサイズは 5MB までです"));
+    }
+
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public Map<String, List<String>> handleMissingPart(MissingServletRequestPartException ex) {
+        return Map.of("errors", List.of("画像が送信されていません"));
     }
 
     @ExceptionHandler(MailException.class)
