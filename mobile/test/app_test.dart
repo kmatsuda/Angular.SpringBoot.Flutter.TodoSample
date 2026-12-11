@@ -6,21 +6,26 @@ import 'package:todo_app/auth/auth_service.dart';
 import 'package:todo_app/storage/local_store.dart';
 import 'package:todo_app/todo/todo.dart';
 
+import 'fake_photo_picker.dart';
 import 'fake_server.dart';
 
 void main() {
   late FakeServer server;
+  late FakePhotoPicker photos;
 
   Future<void> startApp(WidgetTester tester, MemoryLocalStore store) async {
     tester.view.physicalSize = const Size(1170, 2532);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
     final api = ApiClient(server);
-    await tester.pumpWidget(TodoApp(auth: AuthService(api, store), todos: TodoService(api)));
+    await tester.pumpWidget(TodoApp(auth: AuthService(api, store), todos: TodoService(api), photos: photos));
     await tester.pumpAndSettle();
   }
 
-  setUp(() => server = FakeServer());
+  setUp(() {
+    server = FakeServer();
+    photos = FakePhotoPicker();
+  });
 
   testWidgets('初回起動: 接続先を入力 → サインイン → TODO を登録', (tester) async {
     final store = MemoryLocalStore();
@@ -195,6 +200,138 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('一覧 (0 件)'), findsOneWidget);
     expect(server.todos, isEmpty);
+  });
+
+  /// カメラボタン → アルバム / カメラを選ぶ
+  Future<void> addImagesFrom(WidgetTester tester, String source) async {
+    await tester.tap(find.byTooltip('画像を追加'));
+    await tester.pumpAndSettle();
+    expect(find.text('画像を追加'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, source));
+    await tester.pumpAndSettle();
+  }
+
+  bool cameraButtonEnabled(WidgetTester tester) =>
+      tester.widget<IconButton>(find.widgetWithIcon(IconButton, Icons.photo_camera_outlined)).onPressed != null;
+
+  testWidgets('画像: アルバムから選んで保存すると送信され、一覧にサムネイルが出る', (tester) async {
+    await signedIn(tester);
+    await tester.tap(find.byTooltip('新規追加'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextFormField, 'タイトル *'), '写真付き');
+
+    photos.albumPhotos = 2;
+    await addImagesFrom(tester, 'アルバム');
+    expect(photos.albumLimits, [3], reason: '3 枚まで選べる');
+    expect(find.text('画像 (2 / 3)'), findsOneWidget);
+    expect(server.images, isEmpty, reason: '保存するまでは送らない');
+
+    // もう一度アルバムを開くと、残りの 1 枚までしか選べない
+    photos.albumPhotos = 5;
+    await addImagesFrom(tester, 'アルバム');
+    expect(photos.albumLimits, [3, 1]);
+    expect(find.text('画像 (3 / 3)'), findsOneWidget);
+    expect(cameraButtonEnabled(tester), isFalse, reason: '3 枚になったら追加できない');
+
+    await tester.tap(find.widgetWithText(FilledButton, '保存'));
+    await tester.pumpAndSettle();
+    expect(server.images, hasLength(3));
+    expect(server.todos.single['imageIds'], hasLength(3));
+    expect(find.text('一覧 (1 件)'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('「写真付き」の画像')), findsNWidgets(3));
+  });
+
+  testWidgets('画像: カメラは撮るたびに開き直し、3 枚で終わる', (tester) async {
+    await signedIn(tester);
+    await addTodo(tester, '撮影');
+    await tester.tap(find.text('撮影'));
+    await tester.pumpAndSettle();
+
+    // 撮らずに閉じたらそこで終わり
+    photos.cameraShots = 1;
+    await addImagesFrom(tester, 'カメラ');
+    expect(photos.cameraOpened, 2);
+    expect(find.text('画像 (1 / 3)'), findsOneWidget);
+
+    // 上限に達したらカメラを開かない
+    photos.cameraShots = 10;
+    await addImagesFrom(tester, 'カメラ');
+    expect(photos.cameraOpened, 4);
+    expect(find.text('画像 (3 / 3)'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(FilledButton, '保存'));
+    await tester.pumpAndSettle();
+    expect(server.todos.single['imageIds'], hasLength(3));
+  });
+
+  testWidgets('画像: 編集画面でサムネイルを開いて削除（いいえ / はい）。保存で反映する', (tester) async {
+    await signedIn(tester);
+    photos.albumPhotos = 2;
+    await tester.tap(find.byTooltip('新規追加'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextFormField, 'タイトル *'), '写真付き');
+    await addImagesFrom(tester, 'アルバム');
+    await tester.tap(find.widgetWithText(FilledButton, '保存'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('写真付き'));
+    await tester.pumpAndSettle();
+    expect(find.text('画像 (2 / 3)'), findsOneWidget);
+
+    // サムネイルをタップ → 画像の画面。削除ボタンはナビゲーションバー
+    await tester.tap(find.bySemanticsLabel('画像 1'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('削除'), findsOneWidget);
+
+    // いいえ → 削除しない
+    await tester.tap(find.byTooltip('削除'));
+    await tester.pumpAndSettle();
+    expect(find.text('この画像を削除しますか？'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'いいえ'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('削除'), findsOneWidget, reason: '画像の画面のまま');
+
+    // はい → 削除して編集画面へ戻る（サーバーには保存で反映）
+    await tester.tap(find.byTooltip('削除'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'はい'));
+    await tester.pumpAndSettle();
+    expect(find.text('画像 (1 / 3)'), findsOneWidget);
+    expect(server.images, hasLength(2));
+
+    await tester.tap(find.widgetWithText(FilledButton, '保存'));
+    await tester.pumpAndSettle();
+    expect(server.images, hasLength(1));
+    expect(find.bySemanticsLabel(RegExp('「写真付き」の画像')), findsOneWidget);
+  });
+
+  testWidgets('画像: 一覧のサムネイルを開いて削除（いいえ / はい）', (tester) async {
+    await signedIn(tester);
+    photos.albumPhotos = 2;
+    await tester.tap(find.byTooltip('新規追加'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextFormField, 'タイトル *'), '写真付き');
+    await addImagesFrom(tester, 'アルバム');
+    await tester.tap(find.widgetWithText(FilledButton, '保存'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.bySemanticsLabel('「写真付き」の画像 2'));
+    await tester.pumpAndSettle();
+    expect(find.text('TODO 編集'), findsNothing, reason: 'サムネイルのタップでは編集画面を開かない');
+
+    await tester.tap(find.byTooltip('削除'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'いいえ'));
+    await tester.pumpAndSettle();
+    expect(server.images, hasLength(2));
+
+    await tester.tap(find.byTooltip('削除'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TextButton, 'はい'));
+    await tester.pumpAndSettle();
+    expect(server.images, hasLength(1), reason: '一覧からはすぐに削除する');
+    expect(find.text('一覧 (1 件)'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('「写真付き」の画像')), findsOneWidget);
   });
 
   testWidgets('保存済みの接続先に接続できないときは設定画面にエラーを出す', (tester) async {

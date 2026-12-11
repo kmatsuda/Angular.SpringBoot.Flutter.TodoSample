@@ -1,14 +1,23 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'auth/auth_service.dart';
+import 'todo/photo_picker.dart';
 import 'todo/todo.dart';
 
 /// 画面からサービスを使えるようにする。サインイン状態が変わると、[of] で参照している画面が描き直される。
 class AppScope extends InheritedNotifier<AuthService> {
-  const AppScope({super.key, required AuthService auth, required this.todos, required super.child})
-    : super(notifier: auth);
+  const AppScope({
+    super.key,
+    required AuthService auth,
+    required this.todos,
+    required this.photos,
+    required super.child,
+  }) : super(notifier: auth);
 
   final TodoService todos;
+
+  /// 写真アルバム・カメラ
+  final PhotoPicker photos;
 
   AuthService get auth => notifier!;
 

@@ -241,13 +241,19 @@ class DangerButton extends StatelessWidget {
 }
 
 /// 確認ダイアログ（Angular 版の confirm()）。OK なら true
-Future<bool> confirmDialog(BuildContext context, String message, {String ok = 'OK', bool danger = false}) async {
+Future<bool> confirmDialog(
+  BuildContext context,
+  String message, {
+  String ok = 'OK',
+  String cancel = 'キャンセル',
+  bool danger = false,
+}) async {
   final result = await showDialog<bool>(
     context: context,
     builder: (context) => AlertDialog(
       content: Text(message),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('キャンセル')),
+        TextButton(onPressed: () => Navigator.pop(context, false), child: Text(cancel)),
         TextButton(
           onPressed: () => Navigator.pop(context, true),
           style: danger ? TextButton.styleFrom(foregroundColor: const Color(0xFFC62828)) : null,

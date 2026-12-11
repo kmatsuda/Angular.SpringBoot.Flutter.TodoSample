@@ -15,14 +15,18 @@ import 'pages/todos_page.dart';
 import 'routes.dart';
 import 'shared/mail_link.dart';
 import 'startup.dart';
+import 'todo/photo_picker.dart';
 import 'todo/todo.dart';
 
 /// アプリ全体（Angular 版の app.ts / app.routes.ts に相当）
 class TodoApp extends StatefulWidget {
-  const TodoApp({super.key, required this.auth, required this.todos});
+  const TodoApp({super.key, required this.auth, required this.todos, this.photos});
 
   final AuthService auth;
   final TodoService todos;
+
+  /// 写真アルバム・カメラ（省略時は端末のものを使う。テストでは偽物を渡す）
+  final PhotoPicker? photos;
 
   @override
   State<TodoApp> createState() => _TodoAppState();
@@ -30,6 +34,7 @@ class TodoApp extends StatefulWidget {
 
 class _TodoAppState extends State<TodoApp> {
   final _navigatorKey = GlobalKey<NavigatorState>();
+  late final PhotoPicker _photos = widget.photos ?? DevicePhotoPicker();
 
   @override
   void initState() {
@@ -75,6 +80,7 @@ class _TodoAppState extends State<TodoApp> {
     return AppScope(
       auth: widget.auth,
       todos: widget.todos,
+      photos: _photos,
       child: MaterialApp(
         title: 'TODO 管理',
         navigatorKey: _navigatorKey,

@@ -1,13 +1,23 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api/api_client.dart';
 import '../app_scope.dart';
+import '../shared/todo_images.dart';
 import '../shared/ui.dart';
+import '../todo/photo_picker.dart';
 import '../todo/todo.dart';
+import 'image_viewer_page.dart';
+
+/// 画像の追加方法
+enum _PhotoSource { album, camera }
 
 /// TODO の新規追加・編集画面。
 /// [todo] が null なら新規追加、指定されていればその TODO の編集。
 /// 保存・削除したら true を返して一覧へ戻る（一覧は読み直す）。
+///
+/// 画像は [maxTodoImages] 枚まで添付できる。追加・削除した画像は「保存」でサーバーに反映する
+/// （キャンセルすれば元のまま）。
 class TodoEditPage extends StatefulWidget {
   const TodoEditPage({super.key, this.todo});
 
@@ -29,12 +39,29 @@ class _TodoEditPageState extends State<TodoEditPage> {
   late final _description = TextEditingController(text: widget.todo?.description ?? '');
   late bool _completed = widget.todo?.completed ?? false;
 
+  /// サーバーに保存済みで、残しておく画像の id
+  late final List<int> _savedImages = [...?widget.todo?.imageIds];
+
+  /// 保存で削除する画像の id
+  final List<int> _removedImages = [];
+
+  /// 保存で追加する画像
+  final List<PickedPhoto> _newImages = [];
+
+  /// 新規追加で TODO だけ作れて画像の送信に失敗したときの TODO の id（もう一度「保存」で作り直さない）
+  int? _createdId;
+
   String? _error;
   bool _saving = false;
   bool _deleting = false;
+  bool _picking = false;
 
   bool get _editing => widget.todo != null;
-  bool get _busy => _saving || _deleting;
+  bool get _busy => _saving || _deleting || _picking;
+  /// サーバー上の TODO の id（新規追加でまだ作っていなければ null）
+  int? get _todoId => widget.todo?.id ?? _createdId;
+  int get _imageCount => _savedImages.length + _newImages.length;
+  int get _remaining => maxTodoImages - _imageCount;
 
   TodoService get _service => AppScope.read(context).todos;
 
@@ -45,7 +72,7 @@ class _TodoEditPageState extends State<TodoEditPage> {
     super.dispose();
   }
 
-  /// Create / Update: 保存して一覧へ戻る
+  /// Create / Update: 保存して（画像の追加・削除も送って）一覧へ戻る
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
     final request = TodoRequest(
@@ -57,28 +84,122 @@ class _TodoEditPageState extends State<TodoEditPage> {
       _saving = true;
       _error = null;
     });
+    // TODO を保存できた後の失敗（画像の送信）か
+    var sendingImages = false;
     try {
-      final todo = widget.todo;
-      if (todo == null) {
-        await _service.create(request);
+      final id = _todoId;
+      final int todoId;
+      if (id == null) {
+        todoId = (await _service.create(request)).id;
+        _createdId = todoId;
       } else {
-        await _service.update(todo.id, request);
+        todoId = id;
+        await _service.update(todoId, request);
+      }
+      sendingImages = true;
+      // 送れたものから一覧から外す（途中で失敗したら、残りをもう一度「保存」で送れるように）
+      while (_removedImages.isNotEmpty) {
+        await _service.deleteImage(todoId, _removedImages.first);
+        _removedImages.removeAt(0);
+      }
+      while (_newImages.isNotEmpty) {
+        final photo = _newImages.first;
+        final imageId = await _service.addImage(todoId, photo.bytes, filename: photo.filename);
+        setState(() {
+          _newImages.removeAt(0);
+          _savedImages.add(imageId);
+        });
       }
       if (mounted) Navigator.pop(context, true);
     } on ApiException catch (e) {
       if (!mounted) return;
       setState(() {
         _saving = false;
-        _error = e.message;
+        _error = sendingImages ? 'TODO は保存しましたが、画像を保存できませんでした: ${e.message}' : e.message;
       });
     }
+  }
+
+  // ---------------------------------------------------------------- 画像
+
+  /// カメラボタン: アルバムかカメラかを選んで画像を追加する
+  Future<void> _addImages() async {
+    if (_busy || _remaining <= 0) return;
+    FocusScope.of(context).unfocus();
+    final source = await showDialog<_PhotoSource>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('画像を追加'),
+        content: Text('あと $_remaining 枚追加できます。\nどちらから追加しますか？'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('キャンセル')),
+          TextButton(onPressed: () => Navigator.pop(context, _PhotoSource.album), child: const Text('アルバム')),
+          TextButton(onPressed: () => Navigator.pop(context, _PhotoSource.camera), child: const Text('カメラ')),
+        ],
+      ),
+    );
+    if (source == null || !mounted) return;
+    final photos = AppScope.read(context).photos;
+    setState(() {
+      _picking = true;
+      _error = null;
+    });
+    try {
+      switch (source) {
+        case _PhotoSource.album:
+          final picked = await photos.pickFromAlbum(_remaining);
+          if (mounted) setState(() => _newImages.addAll(picked.take(_remaining)));
+        case _PhotoSource.camera:
+          // 撮るたびにカメラを開き直す。上限に達するか、撮らずに閉じたら終わり
+          while (mounted && _remaining > 0) {
+            final photo = await photos.takePhoto();
+            if (photo == null || !mounted) break;
+            setState(() => _newImages.add(photo));
+          }
+      }
+    } on PlatformException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = switch (e.code) {
+          'camera_access_denied' => 'カメラへのアクセスが許可されていません。設定アプリで許可してください。',
+          'photo_access_denied' => '写真へのアクセスが許可されていません。設定アプリで許可してください。',
+          'no_available_camera' => 'この端末ではカメラを使えません。',
+          _ => '画像を読み込めませんでした（${e.message ?? e.code}）',
+        };
+      });
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
+
+  /// 保存済みの画像を表示する。削除は「保存」で反映する
+  Future<void> _openSavedImage(int imageId) async {
+    final todoId = _todoId!;
+    await ImageViewerPage.open(
+      context,
+      image: ServerImage(todoId: todoId, imageId: imageId, fit: BoxFit.contain),
+      onDelete: () async => setState(() {
+        _savedImages.remove(imageId);
+        _removedImages.add(imageId);
+      }),
+    );
+  }
+
+  /// まだ保存していない画像を表示する
+  Future<void> _openNewImage(PickedPhoto photo) async {
+    await ImageViewerPage.open(
+      context,
+      image: MemoryPhoto(photo.bytes, fit: BoxFit.contain),
+      onDelete: () async => setState(() => _newImages.remove(photo)),
+    );
   }
 
   /// キャンセル: 保存しなくてよいか確認して一覧へ戻る
   Future<void> _cancel() async {
     if (_busy) return;
     if (!await confirmDialog(context, '保存せずに一覧に戻りますか？\n入力した内容は破棄されます。', ok: '破棄して戻る')) return;
-    if (mounted) Navigator.pop(context, false);
+    // 新規追加で TODO だけ作れていたら、一覧は読み直す
+    if (mounted) Navigator.pop(context, _createdId != null);
   }
 
   /// Delete: 削除してよいか確認して一覧へ戻る
@@ -100,6 +221,62 @@ class _TodoEditPageState extends State<TodoEditPage> {
         _error = e.message;
       });
     }
+  }
+
+  /// 画像のサムネイルとカメラボタン
+  Widget _buildImages() {
+    return Padding(
+      padding: const EdgeInsets.only(top: 4, bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('画像 ($_imageCount / $maxTodoImages)', style: const TextStyle(fontSize: 13, color: Color(0xFF666666))),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              for (final (index, imageId) in _savedImages.indexed)
+                PhotoThumbnail(
+                  key: ValueKey('saved-$imageId'),
+                  label: '画像 ${index + 1}',
+                  onTap: () => _openSavedImage(imageId),
+                  child: ServerImage(todoId: _todoId!, imageId: imageId, size: 64),
+                ),
+              for (final (index, photo) in _newImages.indexed)
+                PhotoThumbnail(
+                  key: ObjectKey(photo),
+                  label: '画像 ${_savedImages.length + index + 1}（未保存）',
+                  onTap: () => _openNewImage(photo),
+                  child: MemoryPhoto(photo.bytes, size: 64),
+                ),
+              SizedBox(
+                width: 64,
+                height: 64,
+                child: _picking
+                    ? const Center(
+                        child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)),
+                      )
+                    : IconButton.outlined(
+                        icon: const Icon(Icons.photo_camera_outlined),
+                        tooltip: '画像を追加',
+                        onPressed: _busy || _remaining <= 0 ? null : _addImages,
+                        style: IconButton.styleFrom(
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+                        ),
+                      ),
+              ),
+            ],
+          ),
+          if (_newImages.isNotEmpty || _removedImages.isNotEmpty)
+            const Padding(
+              padding: EdgeInsets.only(top: 6),
+              child: Text('画像の追加・削除は「保存」で反映されます', style: TextStyle(fontSize: 12, color: Color(0xFF666666))),
+            ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -156,10 +333,15 @@ class _TodoEditPageState extends State<TodoEditPage> {
                         contentPadding: EdgeInsets.zero,
                         dense: true,
                       ),
+                      _buildImages(),
                       Row(
                         children: [
                           Expanded(
-                            child: PrimaryButton(label: '保存', onPressed: _deleting ? null : _save, busy: _saving),
+                            child: PrimaryButton(
+                              label: '保存',
+                              onPressed: _deleting || _picking ? null : _save,
+                              busy: _saving,
+                            ),
                           ),
                           const SizedBox(width: 8),
                           Padding(
@@ -180,7 +362,7 @@ class _TodoEditPageState extends State<TodoEditPage> {
             if (_editing)
               Padding(
                 padding: const EdgeInsets.only(top: 16),
-                child: DangerButton(label: '削除', onPressed: _saving ? null : _delete, busy: _deleting),
+                child: DangerButton(label: '削除', onPressed: _saving || _picking ? null : _delete, busy: _deleting),
               ),
           ],
         ),

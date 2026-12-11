@@ -5,8 +5,10 @@ import '../api/api_client.dart';
 import '../app_scope.dart';
 import '../routes.dart';
 import '../shared/signed_in_scaffold.dart';
+import '../shared/todo_images.dart';
 import '../shared/ui.dart';
 import '../todo/todo.dart';
+import 'image_viewer_page.dart';
 import 'todo_edit_page.dart';
 
 /// TODO 一覧画面（サインイン中ユーザーの TODO だけを表示する）。
@@ -67,6 +69,16 @@ class _TodosPageState extends State<TodosPage> {
     } on ApiException catch (e) {
       _handleError(e);
     }
+  }
+
+  /// 画像を表示する。削除したら一覧を読み直す
+  Future<void> _openImage(Todo todo, int imageId) async {
+    final deleted = await ImageViewerPage.open(
+      context,
+      image: ServerImage(todoId: todo.id, imageId: imageId, fit: BoxFit.contain),
+      onDelete: () => _service.deleteImage(todo.id, imageId),
+    );
+    if (deleted) await _load();
   }
 
   void _handleError(ApiException e) {
@@ -157,6 +169,23 @@ class _TodosPageState extends State<TodosPage> {
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
                       child: Text(todo.description!, maxLines: 2, overflow: TextOverflow.ellipsis),
+                    ),
+                  if (todo.imageIds.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Wrap(
+                        spacing: 6,
+                        children: [
+                          for (final (index, imageId) in todo.imageIds.indexed)
+                            PhotoThumbnail(
+                              key: ValueKey('image-$imageId'),
+                              size: 56,
+                              label: '「${todo.title}」の画像 ${index + 1}',
+                              onTap: () => _openImage(todo, imageId),
+                              child: ServerImage(todoId: todo.id, imageId: imageId, size: 56),
+                            ),
+                        ],
+                      ),
                     ),
                   const SizedBox(height: 4),
                   Text(

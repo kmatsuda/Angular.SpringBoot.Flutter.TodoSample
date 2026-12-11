@@ -7,6 +7,10 @@ import 'package:todo_app/api/api_client.dart';
 class FakeServer implements HttpTransport {
   final Map<String, String> passwords = {'taro@example.com': 'password1'};
   final List<Map<String, dynamic>> todos = [];
+
+  /// 添付画像（画像の id → 送られてきたファイルの中身）
+  final Map<int, List<int>> images = {};
+  int _imageCounter = 0;
   final List<String> log = [];
 
   /// 新規登録で「メールで送った」確認コード（メールアドレス → コード）
@@ -27,18 +31,23 @@ class FakeServer implements HttpTransport {
     Uri uri, {
     required Map<String, String> headers,
     required Map<String, String> cookies,
-    String? body,
+    List<int>? body,
   }) async {
     if (!reachable) {
       throw const SocketException('Connection refused');
     }
     log.add('$method ${uri.path}');
     final signedIn = _session != null && cookies['JSESSIONID'] == _session;
-    final json = body == null ? null : jsonDecode(body) as Map<String, dynamic>;
+    final contentType = headers['Content-Type'] ?? '';
+    final json = body != null && contentType.startsWith('application/json')
+        ? jsonDecode(utf8.decode(body)) as Map<String, dynamic>
+        : null;
     final setCookies = <Cookie>[];
     RawResponse respond(int status, [Object? data]) {
       return RawResponse(status, data == null ? '' : jsonEncode(data), setCookies);
     }
+
+    RawResponse respondBytes(List<int> bytes) => RawResponse(200, '', setCookies, bytes);
 
     // CSRF トークンが無い・違うときは発行する
     if (cookies['XSRF-TOKEN'] != _csrf) {
@@ -104,6 +113,7 @@ class FakeServer implements HttpTransport {
           'completed': json['completed'] ?? false,
           'createdAt': '2026-12-09T10:00:00',
           'updatedAt': '2026-12-09T10:00:00',
+          'imageIds': <int>[],
         };
         todos.add(todo);
         return respond(201, todo);
@@ -124,10 +134,60 @@ class FakeServer implements HttpTransport {
           };
           return respond(200, todos[index]);
         case 'DELETE':
+          for (final imageId in todos[index]['imageIds'] as List<int>) {
+            images.remove(imageId);
+          }
           todos.removeAt(index);
           return respond(204);
       }
     }
+    // 画像: POST /api/todos/{id}/images、GET・DELETE /api/todos/{id}/images/{imageId}
+    final image = RegExp(r'^/api/todos/(\d+)/images(?:/(\d+))?$').firstMatch(uri.path);
+    if (image != null) {
+      final todoId = int.parse(image.group(1)!);
+      final todo = todos.where((t) => t['id'] == todoId).firstOrNull;
+      if (todo == null) return respond(404);
+      final imageIds = todo['imageIds'] as List<int>;
+      final imageId = image.group(2) == null ? null : int.parse(image.group(2)!);
+      switch ((method, imageId)) {
+        case ('POST', null):
+          if (!contentType.startsWith('multipart/form-data') || body == null) return respond(400);
+          if (imageIds.length >= 3) {
+            return respond(400, {
+              'errors': ['画像は 1 つの TODO に 3 枚まで添付できます'],
+            });
+          }
+          final id = ++_imageCounter;
+          images[id] = _filePart(body);
+          imageIds.add(id);
+          return respond(201, {'id': id});
+        case ('GET', final int id) when imageIds.contains(id):
+          return respondBytes(images[id]!);
+        case ('DELETE', final int id) when imageIds.contains(id):
+          imageIds.remove(id);
+          images.remove(id);
+          return respond(204);
+      }
+    }
     return respond(404);
+  }
+
+  /// multipart/form-data の本文から、ファイルの中身を取り出す（ヘッダーの後ろから、最後の区切りの前まで）
+  static List<int> _filePart(List<int> body) {
+    var start = 0;
+    for (var i = 0; i + 3 < body.length; i++) {
+      if (body[i] == 13 && body[i + 1] == 10 && body[i + 2] == 13 && body[i + 3] == 10) {
+        start = i + 4;
+        break;
+      }
+    }
+    var end = body.length;
+    for (var i = body.length - 4; i > start; i--) {
+      if (body[i] == 13 && body[i + 1] == 10 && body[i + 2] == 45 && body[i + 3] == 45) {
+        end = i;
+        break;
+      }
+    }
+    return body.sublist(start, end);
   }
 }
