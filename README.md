@@ -259,6 +259,55 @@ app.mail-from=no-reply@example.com
 - リクエストごとに DB のユーザーを確認し、退会済み・パスワード変更前のセッションは破棄します（`SessionValidationFilter`）。
 - 未サインインで保護された API を呼ぶと 401 を返し、Angular がサインイン画面へ移動させます。
 
+## 通信内容の確認（mitmweb）
+
+Flutter 版・SwiftUI 版（実機・シミュレーター）と Spring Boot の間の HTTP 通信は、[mitmproxy](https://mitmproxy.org/) の `mitmweb` を間に挟むと、ブラウザで 1 件ずつ確認できます。
+mitmweb をリバースプロキシとして動かすので、iPhone 側でプロキシを設定する必要はなく、アプリの接続先のポートを変えるだけで済みます。
+
+```
+iPhone / シミュレーター ──▶ Mac:8888 (mitmweb) ──▶ localhost:8080 (Spring Boot)
+                                  │
+                                  └─ ブラウザで http://127.0.0.1:8081 を開いて確認
+```
+
+### 1. インストール
+
+```bash
+brew install mitmproxy
+```
+
+### 2. 起動（Spring Boot を起動したまま、別ターミナル）
+
+```bash
+mitmweb --mode reverse:http://localhost:8080 --listen-host 0.0.0.0 -p 8888
+```
+
+- mitmweb の待ち受けポートの既定値は 8080 で Spring Boot とぶつかるため、`-p 8888` で変えています。
+- 起動するとターミナルに `http://127.0.0.1:8081/?token=...` が表示されます。確認画面はトークン付きのこの URL で開きます。
+
+### 3. アプリの接続先を mitmweb に向ける
+
+アプリの接続先サーバーの設定画面で、ポートを `8888` にします。
+
+| 実行環境 | 接続先 |
+|---|---|
+| iOS シミュレーター・macOS | `http://localhost:8888` |
+| iPhone 実機 | `http://<Mac の IP アドレス>:8888`（`ipconfig getifaddr en0` で調べる） |
+
+- 実機の場合は、iPhone と Mac を同じ Wi-Fi に接続してください。
+- macOS のファイアウォールが有効な場合は、mitmweb（Python）の受信接続を許可してください。
+- 確認が終わったら、接続先のポートを `8080` に戻してください。
+
+### 4. 確認できる内容
+
+- リクエスト・レスポンスのヘッダー（`Cookie` / `Set-Cookie` / `X-XSRF-TOKEN` など）
+- JSON の本文（整形して表示）
+- 画像添付の multipart の各パートと、画像レスポンスのプレビュー
+- ステータスコードと所要時間
+
+> mitmweb 経由のリクエストは、Spring Boot からは送信元が `127.0.0.1` に見えます。
+> そのため、IP アドレスごとの試行回数制限は、mitmweb を通るすべての端末の合計で数えられます。
+
 ## テスト
 
 ```bash
