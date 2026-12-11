@@ -91,6 +91,50 @@ Angular 版はブラウザと HttpClient が自動で行っていることを、
 - Android: `android/app/src/main/AndroidManifest.xml` の `android:usesCleartextTraffic="true"`
 - macOS: `macos/Runner/*.entitlements` に `com.apple.security.network.client`（ネットワーク利用の許可。HTTPS でも必要）
 
+## 評価用に iOS 実機へ配布する
+
+Xcode や `flutter run` で入れたアプリは**デバッグビルド**です。Flutter のデバッグビルドは iOS 14 以降、デバッガにつながっていないと起動できず、ホーム画面のアイコンから開くとすぐ終了します。評価用に配るときは、次のどちらかでリリースビルドを作ります。
+
+前提:
+
+- 署名は自動（チーム `RUSR5PPQP7`、Bundle ID `com.lisonal.todoApp`）です。有料の Apple Developer Program のチームが必要です。
+- 配布用の証明書（Apple Distribution）がこの Mac になければ、初回のビルド時に Xcode が Apple アカウント上に自動で作ります。チームでの権限が Admin 以上でないと作れないので、その場合はチームの管理者に依頼してください。
+- アップロードのたびにビルド番号を上げます（`pubspec.yaml` の `version: 1.0.0+1` の `+` 以降、または `--build-number`）。
+
+### 方法 1: TestFlight（おすすめ）
+
+評価者の端末を登録する必要がなく、配布や更新が楽です。
+
+1. App Store Connect で Bundle ID `com.lisonal.todoApp` のアプリを登録します（初回のみ）。
+2. ビルドします。
+
+   ```bash
+   cd mobile
+   flutter build ipa --release --build-number=2
+   ```
+
+3. `build/ios/ipa/*.ipa` を Transporter アプリでアップロードします（または Xcode で `build/ios/archive/Runner.xcarchive` を開き、Distribute App → TestFlight）。
+4. App Store Connect の TestFlight 画面で評価者をテスターに追加します。評価者は TestFlight アプリからインストールします。
+
+社外の評価者（外部テスター）に配る場合は、Apple の簡単な審査があります。HTTP 通信をすべて許可している（`NSAllowsArbitraryLoads`）ことについて、理由を聞かれることがあります。社内のテスター（内部テスター）だけなら審査はありません。
+
+### 方法 2: Ad Hoc（端末を指定して配布）
+
+評価者の端末の UDID が Apple Developer に登録されている必要があります。端末を追加したら、ビルドし直してください。
+
+```bash
+cd mobile
+flutter build ipa --release --export-method ad-hoc
+```
+
+できた `build/ios/ipa/*.ipa` は、Apple Configurator、Finder の端末画面へのドラッグ＆ドロップ、配布サービス（Diawi など）で端末にインストールできます。
+
+### 評価者に伝えること
+
+- 最初の画面で接続先のサーバーを入力します。`localhost` は使えません。Spring Boot を動かしている PC の IP アドレスを入力してください（例: `http://192.168.0.10:8080`、[接続先の例](#接続先の例) を参照）。
+- 端末と PC を同じネットワークにつなぎます。初回に「ローカルネットワーク」へのアクセスを求められたら許可してください。
+- 社外から使ってもらう場合は、外部から届く場所にサーバーを置く必要があります。
+
 ## ディレクトリ構成
 
 ```

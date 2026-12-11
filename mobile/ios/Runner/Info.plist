@@ -33,10 +33,10 @@
 	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>TODO に添付する写真を撮るために使います。</string>
-	<key>NSPhotoLibraryUsageDescription</key>
-	<string>TODO に添付する写真を選ぶために使います。</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>TODO 管理サーバー（同じネットワーク上の PC）に接続するために使います。</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>TODO に添付する写真を選ぶために使います。</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
