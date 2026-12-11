@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UIKit
 
 @testable import TodoApp
 
@@ -73,6 +74,37 @@ struct ValidatorTests {
     func dateText() {
         #expect(Todo.display("2026-12-09T10:00:00") == "2026/12/09 10:00")
         #expect(Todo.display("2026-12-09T10:00:00.123456") == "2026/12/09 10:00")
+    }
+}
+
+@Suite("添付する写真の加工")
+struct PickedPhotoTests {
+    @Test("長辺 1600px 以下の JPEG にする")
+    func resize() throws {
+        let format = UIGraphicsImageRendererFormat.default()
+        format.scale = 1
+        let large = UIGraphicsImageRenderer(size: CGSize(width: 4000, height: 3000), format: format).image { context in
+            UIColor.systemTeal.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 4000, height: 3000))
+        }
+        let png = try #require(large.pngData())
+        let photo = try #require(PickedPhoto.make(from: png))
+        #expect(photo.data.starts(with: [0xFF, 0xD8, 0xFF]), "JPEG")
+        let image = try #require(UIImage(data: photo.data))
+        #expect(image.size.width * image.scale == 1600)
+        #expect(image.size.height * image.scale == 1200)
+    }
+
+    @Test("画像でなければ nil")
+    func notImage() {
+        #expect(PickedPhoto.make(from: Data("hello".utf8)) == nil)
+    }
+
+    @Test("ファイル名から Content-Type を決める")
+    func contentType() {
+        #expect(TodoService.contentType("photo.jpg") == "image/jpeg")
+        #expect(TodoService.contentType("IMG_0001.HEIC") == "image/heic")
+        #expect(TodoService.contentType("a.png") == "image/png")
     }
 }
 
@@ -201,5 +233,62 @@ struct CommunicationTests {
         try await auth.connect("http://192.168.0.10:8080")
         #expect(store.email == nil)
         #expect(store.password == nil)
+    }
+
+    @Test("画像を添付・取得・削除できる（multipart で送り、一覧の imageIds に入る）")
+    func images() async throws {
+        try await auth.login(email: "taro@example.com", password: "password1")
+        let todo = try await todos.create(TodoRequest(title: "写真付き", description: nil, completed: false))
+        #expect(todo.imageIds.isEmpty)
+
+        let jpeg = Data([0xFF, 0xD8, 0xFF, 0xE0, 0x01, 0x02, 0x0D, 0x0A])  // 本文に改行を含めても壊れない
+        let first = try await todos.addImage(todoId: todo.id, data: jpeg)
+        let second = try await todos.addImage(todoId: todo.id, data: Data([0x89, 0x50]), filename: "b.png")
+        #expect(server.lastUpload?.filename == "b.png")
+        #expect(server.lastUpload?.contentType == "image/png")
+        #expect(server.images[first]?.data == jpeg)
+        #expect(try await todos.list().first?.imageIds == [first, second])
+
+        // 送った画像はキャッシュに入るので、取得してもサーバーには問い合わせない
+        #expect(try await todos.image(todoId: todo.id, imageId: first) == jpeg)
+        #expect(server.log.filter { $0.hasPrefix("GET /api/todos/\(todo.id)/images") }.isEmpty)
+
+        try await todos.deleteImage(todoId: todo.id, imageId: first)
+        #expect(try await todos.list().first?.imageIds == [second])
+        let error = await #expect(throws: ApiError.self) { try await todos.image(todoId: todo.id, imageId: first) }
+        #expect(error?.status == 404)
+    }
+
+    @Test("サーバーから画像を取得する（Accept は image/*）")
+    func fetchImage() async throws {
+        try await auth.login(email: "taro@example.com", password: "password1")
+        let todo = try await todos.create(TodoRequest(title: "写真付き", description: nil, completed: false))
+        server.images[99] = (todo.id, Data([1, 2, 3]))
+        #expect(try await todos.image(todoId: todo.id, imageId: 99) == Data([1, 2, 3]))
+        #expect(try await todos.image(todoId: todo.id, imageId: 99) == Data([1, 2, 3]))
+        #expect(server.log.filter { $0 == "GET /api/todos/\(todo.id)/images/99" }.count == 1, "2 回目はキャッシュ")
+    }
+
+    @Test("4 枚目はサーバーのエラーメッセージになる")
+    func imageLimit() async throws {
+        try await auth.login(email: "taro@example.com", password: "password1")
+        let todo = try await todos.create(TodoRequest(title: "写真付き", description: nil, completed: false))
+        for _ in 0..<3 { try await todos.addImage(todoId: todo.id, data: Data([0xFF, 0xD8])) }
+        let error = await #expect(throws: ApiError.self) {
+            try await todos.addImage(todoId: todo.id, data: Data([0xFF, 0xD8]))
+        }
+        #expect(error?.message == "画像は 1 つの TODO に 3 枚まで添付できます")
+    }
+
+    @Test("TODO を削除すると画像も消える・imageIds が無い応答も読める")
+    func deleteTodoWithImages() async throws {
+        try await auth.login(email: "taro@example.com", password: "password1")
+        let todo = try await todos.create(TodoRequest(title: "写真付き", description: nil, completed: false))
+        try await todos.addImage(todoId: todo.id, data: Data([0xFF, 0xD8]))
+        try await todos.delete(todo.id)
+        #expect(server.images.isEmpty)
+
+        let old = Data(#"{"id":1,"title":"a","description":null,"completed":false,"createdAt":"x","updatedAt":"y"}"#.utf8)
+        #expect(try JSONDecoder().decode(Todo.self, from: old).imageIds == [])
     }
 }

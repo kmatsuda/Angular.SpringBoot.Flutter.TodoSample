@@ -8,7 +8,7 @@ Flutter 版（`mobile/`）を Swift / SwiftUI に移植した iOS ネイティ�
 | 言語 | Swift 6（既定のアクター分離は MainActor） |
 | UI | SwiftUI（`NavigationStack`、`@Observable`） |
 | 対象 | iOS 17 以降（iPhone / iPad） |
-| 外部ライブラリ | なし（通信は `URLSession`、保存は `UserDefaults` とキーチェーン） |
+| 外部ライブラリ | なし（通信は `URLSession`、保存は `UserDefaults` とキーチェーン、写真は `PhotosPicker` と `UIImagePickerController`） |
 | テスト | Swift Testing（`TodoAppTests`。Flutter 版の `logic_test.dart` と同じ内容） |
 
 ## 起動方法
@@ -45,7 +45,7 @@ Flutter 版と同じです（[mobile/README.md](../mobile/README.md) の図を�
 ```
 ios/
 ├── TodoApp.xcodeproj/            プロジェクト（フォルダー同期グループ。ファイルを足すと自動で追加される）
-├── Config/Info.plist             HTTP 接続の許可（ATS）
+├── Config/Info.plist             HTTP 接続の許可（ATS）、カメラの利用目的
 ├── TodoApp/
 │   ├── App/
 │   │   ├── TodoSwiftApp.swift    エントリーポイント
@@ -55,9 +55,12 @@ ios/
 │   │   ├── ApiClient.swift       Cookie（JSESSIONID / XSRF-TOKEN）を自前で管理、CSRF ヘッダー、403・401 時のやり直し
 │   │   └── HTTPTransport.swift   URLSession による送受信（テストでは偽のサーバーに差し替え）
 │   ├── Auth/AuthService.swift    接続先・サインイン・新規登録・パスワード / メールアドレス変更・退会
-│   ├── Todo/TodoService.swift    /api/todos の CRUD
+│   ├── Todo/
+│   │   ├── TodoService.swift     /api/todos の CRUD と添付画像（取得・追加・削除）
+│   │   └── PickedPhoto.swift     選んだ・撮った写真を長辺 1600px の JPEG にする
 │   ├── Storage/LocalStore.swift  接続先は UserDefaults、メールアドレスとパスワードはキーチェーン
-│   ├── Shared/                   入力チェック、メールの URL の読み取り、共通の画面部品、サインイン後のメニュー
+│   ├── Shared/                   入力チェック、メールの URL の読み取り、共通の画面部品、サインイン後のメニュー、
+│   │                             添付画像の表示・画像の表示画面・カメラ（TodoImages.swift）
 │   └── Pages/                    各画面（Flutter 版の lib/pages と 1 対 1）
 └── TodoAppTests/                 FakeServer（Spring Boot の動きをまねる）とテスト
 ```

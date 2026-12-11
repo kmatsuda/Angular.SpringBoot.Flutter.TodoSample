@@ -2,12 +2,14 @@ import SwiftUI
 
 /// TODO 一覧画面（サインイン中ユーザーの TODO だけを表示する）。
 /// 新規追加はナビゲーションバーの ＋、編集・削除は行をタップして開く TodoEditPage で行う。
+/// 画像付きの TODO にはサムネイルを出し、タップすると画像を表示する（そこで削除するとすぐサーバーから消す）。
 struct TodosPage: View {
     @Environment(AppModel.self) private var app
 
     @State private var todos: [Todo] = []
     @State private var error: String?
     @State private var loading = false
+    @State private var viewing: TodoImageSource?
 
     var body: some View {
         PageBody(maxWidth: 960, subtitle: Text("SwiftUI + Spring Boot + SQLite CRUD サンプル")) {
@@ -26,8 +28,15 @@ struct TodosPage: View {
                 .accessibilityLabel("新規追加")
             }
         }
-        // 最初の表示と、編集画面から戻ったときに読み直す
+        // 最初の表示と、編集画面・画像の表示から戻ったときに読み直す
         .task { await load() }
+        .navigationDestination(item: $viewing) { source in
+            ImageViewerPage(source: source) {
+                if case .server(let todoId, let imageId) = source {
+                    try await app.todos.deleteImage(todoId: todoId, imageId: imageId)
+                }
+            }
+        }
     }
 
     // MARK: - 一覧
@@ -71,38 +80,54 @@ struct TodosPage: View {
             .accessibilityLabel("「\(todo.title)」を完了にする")
             .accessibilityAddTraits(todo.completed ? .isSelected : [])
 
-            // 行をタップすると編集画面へ
-            Button {
-                app.push(.todoEdit(todo))
-            } label: {
-                HStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(todo.title)
-                            .fontWeight(.semibold)
-                            .strikethrough(todo.completed)
-                            .foregroundStyle(todo.completed ? Color(hex: 0x999999) : .primary)
-                        if let description = todo.description, !description.isEmpty {
-                            Text(description).foregroundStyle(.primary)
+            VStack(alignment: .leading, spacing: 8) {
+                row(todo)
+                if !todo.imageIds.isEmpty {
+                    HStack(spacing: 8) {
+                        ForEach(Array(todo.imageIds.enumerated()), id: \.element) { index, imageId in
+                            let source = TodoImageSource.server(todoId: todo.id, imageId: imageId)
+                            PhotoThumbnail(source: source, size: 56, label: "「\(todo.title)」の画像 \(index + 1)") {
+                                viewing = source
+                            }
                         }
-                        Text("ID: \(todo.id)　更新: \(todo.updatedAtText)")
-                            .font(.caption)
-                            .foregroundStyle(Color.hint)
                     }
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    Image(systemName: "chevron.right")
-                        .font(.footnote.weight(.semibold))
-                        .foregroundStyle(Color.hint)
-                        .frame(maxHeight: .infinity)
                 }
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .accessibilityHint("編集画面を開きます")
         }
         .padding(.vertical, 10)
         .padding(.horizontal, 4)
         .overlay(alignment: .bottom) { Divider() }
+    }
+
+    /// 行をタップすると編集画面へ
+    private func row(_ todo: Todo) -> some View {
+        Button {
+            app.push(.todoEdit(todo))
+        } label: {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(todo.title)
+                        .fontWeight(.semibold)
+                        .strikethrough(todo.completed)
+                        .foregroundStyle(todo.completed ? Color(hex: 0x999999) : .primary)
+                    if let description = todo.description, !description.isEmpty {
+                        Text(description).foregroundStyle(.primary)
+                    }
+                    Text("ID: \(todo.id)　更新: \(todo.updatedAtText)")
+                        .font(.caption)
+                        .foregroundStyle(Color.hint)
+                }
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Color.hint)
+                    .frame(maxHeight: .infinity)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("編集画面を開きます")
     }
 
     // MARK: - 操作

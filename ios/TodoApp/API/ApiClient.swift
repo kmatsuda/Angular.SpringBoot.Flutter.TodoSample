@@ -54,9 +54,19 @@ final class ApiClient {
 
     // MARK: - 呼び出し
 
+    /// 送る内容（JSON か、画像の multipart）
+    private struct Payload {
+        let contentType: String
+        let data: Data
+
+        static func json(_ body: (any Encodable)?) throws -> Payload? {
+            try body.map { Payload(contentType: "application/json", data: try JSONEncoder().encode($0)) }
+        }
+    }
+
     /// JSON の応答を `T` に変換して返す
     func request<T: Decodable>(_ method: String, _ path: String, body: (any Encodable)? = nil) async throws -> T {
-        guard let data = try await send(method, path, body: body) else {
+        guard let data = try await send(method, path, payload: try .json(body)) else {
             throw ApiError(status: 204, message: Self.unreadable)
         }
         return try Self.decode(data)
@@ -64,32 +74,64 @@ final class ApiClient {
 
     /// 応答が空（204 No Content）になりうる呼び出し。空なら nil
     func requestOptional<T: Decodable>(_ method: String, _ path: String, body: (any Encodable)? = nil) async throws -> T? {
-        guard let data = try await send(method, path, body: body) else { return nil }
+        guard let data = try await send(method, path, payload: try .json(body)) else { return nil }
         return try Self.decode(data)
     }
 
     /// 応答の中身を使わない呼び出し
     func requestNoContent(_ method: String, _ path: String, body: (any Encodable)? = nil) async throws {
-        _ = try await send(method, path, body: body)
+        _ = try await send(method, path, payload: try .json(body))
     }
 
-    private func send(_ method: String, _ path: String, body: (any Encodable)?, retry: Bool = true) async throws -> Data? {
+    /// 画像などのバイナリーを GET で受け取る
+    func requestData(_ path: String, accept: String = "image/*") async throws -> Data {
+        guard let data = try await send("GET", path, payload: nil, accept: accept) else {
+            throw ApiError(status: 204, message: Self.unreadable)
+        }
+        return data
+    }
+
+    /// ファイルを 1 つ multipart/form-data で POST し、JSON の応答を `T` に変換して返す
+    func upload<T: Decodable>(
+        _ path: String, field: String, filename: String, contentType: String, data: Data
+    ) async throws -> T {
+        let payload = Self.multipart(field: field, filename: filename, contentType: contentType, data: data)
+        guard let body = try await send("POST", path, payload: payload) else {
+            throw ApiError(status: 204, message: Self.unreadable)
+        }
+        return try Self.decode(body)
+    }
+
+    /// multipart/form-data の本文を作る（ファイル 1 つだけ）
+    private static func multipart(field: String, filename: String, contentType: String, data: Data) -> Payload {
+        let boundary = "TodoAppBoundary\(UUID().uuidString)"
+        var body = Data()
+        body.append(Data("--\(boundary)\r\n".utf8))
+        body.append(Data("Content-Disposition: form-data; name=\"\(field)\"; filename=\"\(filename)\"\r\n".utf8))
+        body.append(Data("Content-Type: \(contentType)\r\n\r\n".utf8))
+        body.append(data)
+        body.append(Data("\r\n--\(boundary)--\r\n".utf8))
+        return Payload(contentType: "multipart/form-data; boundary=\(boundary)", data: body)
+    }
+
+    private func send(
+        _ method: String, _ path: String, payload: Payload?, accept: String = "application/json", retry: Bool = true
+    ) async throws -> Data? {
         let changesData = method != "GET"
         if changesData && cookies[Self.csrfCookie] == nil {
             try await fetchCsrfToken()
         }
-        let encoded = try body.map { try JSONEncoder().encode($0) }
-        let response = try await sendRaw(method, path, body: encoded)
+        let response = try await sendRaw(method, path, payload: payload, accept: accept)
 
         // CSRF トークンが古い（サインイン・サインアウトで作り直された）ときは取り直して 1 回だけやり直す
         if response.status == 403 && changesData && retry {
             try await fetchCsrfToken()
-            return try await send(method, path, body: body, retry: false)
+            return try await send(method, path, payload: payload, accept: accept, retry: false)
         }
         // セッション切れ。/api/auth/* の 401（サインイン失敗など）は各画面で表示する
         if response.status == 401 && retry && !path.hasPrefix("/api/auth/"), let onUnauthorized {
             if await onUnauthorized() {
-                return try await send(method, path, body: body, retry: false)
+                return try await send(method, path, payload: payload, accept: accept, retry: false)
             }
         }
         if (200..<300).contains(response.status) {
@@ -100,23 +142,28 @@ final class ApiClient {
 
     /// /api/auth/me を呼ぶと、サーバーが XSRF-TOKEN Cookie を発行する
     private func fetchCsrfToken() async throws {
-        _ = try await sendRaw("GET", "/api/auth/me", body: nil)
+        _ = try await sendRaw("GET", "/api/auth/me", payload: nil)
     }
 
-    private func sendRaw(_ method: String, _ path: String, body: Data?) async throws -> RawResponse {
+    private func sendRaw(
+        _ method: String, _ path: String, payload: Payload?, accept: String = "application/json"
+    ) async throws -> RawResponse {
         guard let base = baseURL else {
             throw ApiError(status: 0, message: "接続先サーバーが設定されていません。")
         }
         guard let url = URL(string: base + path) else {
             throw ApiError(status: 0, message: "接続先サーバーの URL が正しくありません。")
         }
-        var headers = ["Accept": "application/json"]
+        var headers = ["Accept": accept]
+        if let payload {
+            headers["Content-Type"] = payload.contentType
+        }
         if method != "GET", let csrf = cookies[Self.csrfCookie] {
             headers[Self.csrfHeader] = csrf
         }
         let response: RawResponse
         do {
-            response = try await transport.send(method: method, url: url, headers: headers, cookies: cookies, body: body)
+            response = try await transport.send(method: method, url: url, headers: headers, cookies: cookies, body: payload?.data)
         } catch let error as ApiError {
             throw error
         } catch is CancellationError {
@@ -166,6 +213,7 @@ final class ApiClient {
         case 401: return "サインインが必要です。"
         case 403: return "操作が拒否されました。もう一度お試しください。"
         case 404: return "見つかりません (404)。接続先が TODO アプリのサーバーか確認してください。"
+        case 413: return "画像のサイズが大きすぎます。"
         default: return "エラーが発生しました (\(response.status))"
         }
     }

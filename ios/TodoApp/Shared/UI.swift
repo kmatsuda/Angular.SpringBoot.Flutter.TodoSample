@@ -298,12 +298,12 @@ extension View {
     /// 確認ダイアログ（削除・退会など）
     /// `detail` はタイトルの下に出す補足
     func confirmDialog(
-        _ message: String, detail: String? = nil, ok: String, isPresented: Binding<Bool>,
+        _ message: String, detail: String? = nil, ok: String, cancel: String = "キャンセル", isPresented: Binding<Bool>,
         action: @escaping () -> Void
     ) -> some View {
         alert(message, isPresented: isPresented) {
             Button(ok, role: .destructive, action: action)
-            Button("キャンセル", role: .cancel) {}
+            Button(cancel, role: .cancel) {}
         } message: {
             if let detail { Text(detail) }
         }

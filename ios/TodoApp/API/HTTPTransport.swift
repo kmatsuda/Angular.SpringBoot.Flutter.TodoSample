@@ -47,8 +47,10 @@ final class URLSessionTransport: HTTPTransport {
             request.setValue(header, forHTTPHeaderField: "Cookie")
         }
         if let body {
+            // Content-Type は ApiClient が headers に入れる（JSON か、画像の multipart か）
             request.httpBody = body
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            // 画像の送信は時間がかかることがある
+            if body.count > 100_000 { request.timeoutInterval = 60 }
         }
 
         let (data, response) = try await session.data(for: request)
