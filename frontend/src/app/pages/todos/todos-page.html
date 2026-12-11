@@ -66,7 +66,28 @@
                 <td>{{ todo.id }}</td>
                 <td><input type="checkbox" [checked]="todo.completed" (change)="toggleCompleted(todo)" /></td>
                 <td class="title">{{ todo.title }}</td>
-                <td>{{ todo.description }}</td>
+                <td>
+                  {{ todo.description }}
+                  @if (todo.imageIds.length > 0) {
+                    <div class="thumbs">
+                      @for (imageId of todo.imageIds; track imageId; let i = $index) {
+                        @let url = imageUrl(todo, imageId);
+                        <button
+                          type="button"
+                          class="thumb"
+                          (click)="openImage(todo, i)"
+                          [attr.aria-label]="'「' + todo.title + '」の画像 ' + (i + 1) + ' を拡大表示'"
+                        >
+                          @if (brokenImages().has(url)) {
+                            <span class="broken" aria-hidden="true">🖼</span>
+                          } @else {
+                            <img [src]="url" alt="" loading="lazy" (error)="markBroken(url)" />
+                          }
+                        </button>
+                      }
+                    </div>
+                  }
+                </td>
                 <td class="date">{{ todo.updatedAt | date: 'yyyy/MM/dd HH:mm' }}</td>
                 <td class="row-actions">
                   <button type="button" (click)="startEdit(todo)">編集</button>
@@ -83,4 +104,8 @@
       </div>
     }
   </section>
+
+  @if (viewer(); as v) {
+    <app-image-viewer [title]="v.title" [urls]="v.urls" [index]="v.index" (closed)="closeImage()" />
+  }
 </main>

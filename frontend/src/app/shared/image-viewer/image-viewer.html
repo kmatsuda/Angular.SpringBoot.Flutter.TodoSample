@@ -1,0 +1,21 @@
+<dialog #dialog class="viewer" [attr.aria-label]="title()" (click)="onBackdropClick($event)" (cancel)="onCancel($event)">
+  <div class="toolbar">
+    <span class="caption">
+      {{ title() }}
+      @if (urls().length > 1) {
+        （{{ index() + 1 }} / {{ urls().length }}）
+      }
+    </span>
+    <button type="button" class="close" (click)="close()" aria-label="閉じる">✕</button>
+  </div>
+
+  <div class="stage" (click)="onBackdropClick($event)">
+    @if (urls().length > 1) {
+      <button type="button" class="nav prev" (click)="prev()" [disabled]="!hasPrev()" aria-label="前の画像">‹</button>
+    }
+    <img class="photo" [src]="current()" [alt]="title() + ' ' + (index() + 1)" />
+    @if (urls().length > 1) {
+      <button type="button" class="nav next" (click)="next()" [disabled]="!hasNext()" aria-label="次の画像">›</button>
+    }
+  </div>
+</dialog>

@@ -5,11 +5,12 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Todo, TodoRequest } from '../../todo/todo.model';
 import { TodoService } from '../../todo/todo.service';
 import { toErrorMessage } from '../../shared/http-error';
+import { ImageViewer } from '../../shared/image-viewer/image-viewer';
 
 /** TODO 画面（サインイン中ユーザーの TODO だけを表示・編集する） */
 @Component({
   selector: 'app-todos-page',
-  imports: [ReactiveFormsModule, DatePipe],
+  imports: [ReactiveFormsModule, DatePipe, ImageViewer],
   templateUrl: './todos-page.html',
   styleUrl: './todos-page.css',
 })
@@ -22,6 +23,10 @@ export class TodosPage implements OnInit {
   protected readonly editingId = signal<number | null>(null);
   protected readonly errorMessage = signal<string | null>(null);
   protected readonly loading = signal(false);
+  /** 拡大表示中の画像（null のときは閉じている） */
+  protected readonly viewer = signal<{ title: string; urls: string[]; index: number } | null>(null);
+  /** 読み込めなかった画像の URL（壊れた画像のアイコンを出す） */
+  protected readonly brokenImages = signal<ReadonlySet<string>>(new Set());
 
   protected readonly form = this.fb.nonNullable.group({
     title: ['', [Validators.required, Validators.maxLength(100)]],
@@ -108,6 +113,27 @@ export class TodosPage implements OnInit {
       },
       error: (err) => this.handleError(err),
     });
+  }
+
+  protected imageUrl(todo: Todo, imageId: number): string {
+    return this.todoService.imageUrl(todo.id, imageId);
+  }
+
+  /** サムネイルをクリック: その画像から拡大表示する */
+  protected openImage(todo: Todo, index: number): void {
+    this.viewer.set({
+      title: `「${todo.title}」の画像`,
+      urls: todo.imageIds.map((imageId) => this.imageUrl(todo, imageId)),
+      index,
+    });
+  }
+
+  protected closeImage(): void {
+    this.viewer.set(null);
+  }
+
+  protected markBroken(url: string): void {
+    this.brokenImages.update((set) => new Set(set).add(url));
   }
 
   private handleError(err: HttpErrorResponse): void {

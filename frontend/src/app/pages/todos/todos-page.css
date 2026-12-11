@@ -8,3 +8,20 @@ tr.editing { background: #fff8e1; }
 .date { white-space: nowrap; font-size: 0.85rem; color: #666; }
 .empty { text-align: center; color: #999; }
 .row-actions button { white-space: nowrap; }
+/* 全体の .row-actions は flex だが、td を flex にすると表のセルでなくなり、行が高いとき（サムネイル付き）に罫線がずれる */
+td.row-actions { display: table-cell; white-space: nowrap; }
+td.row-actions button + button { margin-left: 8px; }
+.thumbs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.thumb {
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  background: #eee;
+  overflow: hidden;
+  cursor: zoom-in;
+}
+.thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb .broken { color: #999; font-size: 1.4rem; }
+.thumb:focus-visible { outline: 2px solid #1976d2; outline-offset: 2px; }
