@@ -97,7 +97,7 @@ Xcode や `flutter run` で入れたアプリは**デバッグビルド**です�
 
 前提:
 
-- 署名は自動（チーム `RUSR5PPQP7`、Bundle ID `com.lisonal.todoApp`）です。有料の Apple Developer Program のチームが必要です。
+- 署名は自動（チーム `RUSR5PPQP7`、Bundle ID `com.lisonal.todoAppFlutter`）です。有料の Apple Developer Program のチームが必要です。
 - 配布用の証明書（Apple Distribution）がこの Mac になければ、初回のビルド時に Xcode が Apple アカウント上に自動で作ります。チームでの権限が Admin 以上でないと作れないので、その場合はチームの管理者に依頼してください。
 - アップロードのたびにビルド番号を上げます（`pubspec.yaml` の `version: 1.0.0+1` の `+` 以降、または `--build-number`）。
 
@@ -105,7 +105,7 @@ Xcode や `flutter run` で入れたアプリは**デバッグビルド**です�
 
 評価者の端末を登録する必要がなく、配布や更新が楽です。
 
-1. App Store Connect で Bundle ID `com.lisonal.todoApp` のアプリを登録します（初回のみ）。
+1. App Store Connect で Bundle ID `com.lisonal.todoAppFlutter` のアプリを登録します（初回のみ）。
 2. ビルドします。
 
    ```bash
@@ -134,6 +134,53 @@ flutter build ipa --release --export-method ad-hoc
 - 最初の画面で接続先のサーバーを入力します。`localhost` は使えません。Spring Boot を動かしている PC の IP アドレスを入力してください（例: `http://192.168.0.10:8080`、[接続先の例](#接続先の例) を参照）。
 - 端末と PC を同じネットワークにつなぎます。初回に「ローカルネットワーク」へのアクセスを求められたら許可してください。
 - 社外から使ってもらう場合は、外部から届く場所にサーバーを置く必要があります。
+
+### fastlane で自動化する
+
+上の手順は fastlane でまとめて実行できます（設定は `ios/Gemfile`、`ios/fastlane/`）。ビルドは `flutter build ipa` に任せ、fastlane はビルド番号の決定と TestFlight へのアップロードを担当します。
+
+| レーン | 内容 |
+|---|---|
+| `adhoc` | Ad Hoc 用の ipa を `build/ios/ipa/` に作る |
+| `diawi` | Ad Hoc 用の ipa を作って Diawi にアップロードし、インストール用 URL を表示する（`skip_build:true` で作成済みの ipa をそのまま使う） |
+| `firebase` | Ad Hoc 用の ipa を作り、Firebase App Distribution で配布する（`skip_build:true` で作成済みの ipa をそのまま配布） |
+| `beta` | TestFlight の最新のビルド番号 + 1 でビルドしてアップロードし、`TESTFLIGHT_GROUPS` のグループに配布する（空ならアップロードだけ） |
+
+準備（初回のみ）:
+
+1. Ruby を用意します。バージョンは `ios/.ruby-version` に書いてあります（rbenv などで使えるようにします。macOS 標準の Ruby は使えません）。fastlane は今後 Ruby 3.3 以上が必須になる予定なので、用意できたら `.ruby-version` を上げて `bundle update` してください。
+2. fastlane を入れます。
+
+   ```bash
+   cd mobile/ios
+   bundle install
+   ```
+
+3. シェルの設定に `export LC_ALL=en_US.UTF-8` と `export LANG=en_US.UTF-8` を入れます（ないとアップロードが失敗することがあります）。
+4. TestFlight を使う場合は、App Store Connect → ユーザとアクセス → 統合 → App Store Connect API で**チームキー**（App Manager 以上）を作り、`.p8` をリポジトリの外（例: `~/.appstoreconnect/`）に置きます。`.p8` は一度しかダウンロードできません。`ios/fastlane/.env.example` を `ios/fastlane/.env` にコピーして、Key ID・Issuer ID・`.p8` のパスを書きます（`.env` と `.p8` はコミットしません）。
+
+5. Diawi を使う場合（プラグインは `fastlane-plugin-diawireborn`。元の `fastlane-plugin-diawi` は RubyGems から削除されているため、フォーク版をバージョン固定で使っています）:
+   1. Diawi のアカウントを作り、<https://dashboard.diawi.com/profile/api> で API トークンを作って `.env` の `DIAWI_TOKEN` に書きます。
+   2. リンクを知っていれば誰でもダウンロードできるので、`DIAWI_PASSWORD` にインストールページのパスワードを設定することをおすすめします。
+   3. インストールできるのは、ipa のプロファイルに UDID が登録された端末だけです。
+6. Firebase App Distribution を使う場合（プラグイン `fastlane-plugin-firebase_app_distribution` は `ios/fastlane/Pluginfile` で入ります）:
+   1. Firebase コンソールでプロジェクトに iOS アプリ（Bundle ID `com.lisonal.todoAppFlutter`）を追加し、「プロジェクトの設定 → 全般」の**アプリ ID**（`1:…:ios:…`）を `.env` の `FIREBASE_APP_ID` に書きます。
+   2. 「App Distribution」を開いて利用を始め、テスターやグループを作ります。グループのエイリアスを `FIREBASE_GROUPS`、個別のテスターのメールアドレスを `FIREBASE_TESTERS` に書きます。
+   3. 認証は、Google Cloud コンソールで「Firebase App Distribution 管理者」ロールのサービスアカウントを作って鍵（JSON）をリポジトリの外に置き、そのパスを `FIREBASE_SERVICE_ACCOUNT_PATH` に書きます。空にすると Firebase CLI のログイン（`firebase login`）の情報を使います。
+   4. Ad Hoc なので、テスターの端末の UDID を Apple Developer に登録してからビルドします。UDID は、テスターが招待メールから端末を登録すると Firebase コンソールで確認できます。
+
+実行:
+
+```bash
+cd mobile/ios
+bundle exec fastlane adhoc
+bundle exec fastlane diawi comment:"画像の添付に対応"
+bundle exec fastlane firebase notes:"画像の添付に対応"
+bundle exec fastlane beta
+bundle exec fastlane beta changelog:"画像の添付に対応"
+```
+
+ビルドする Mac の Xcode には、チームのアカウントでサインインしておきます（署名は Xcode の自動署名を使います）。複数の Mac や CI でビルドするようになったら、証明書とプロファイルを共有する `match` の導入を検討してください。
 
 ## ディレクトリ構成
 

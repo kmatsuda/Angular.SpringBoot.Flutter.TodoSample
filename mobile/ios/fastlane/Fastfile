@@ -1,0 +1,111 @@
+# Flutter 版 iOS アプリのビルド・配布
+#   cd mobile/ios
+#   bundle exec fastlane adhoc            # Ad Hoc の ipa を作る
+#   bundle exec fastlane diawi            # Ad Hoc の ipa を Diawi にアップロードしてインストール用 URL を作る
+#   bundle exec fastlane diawi skip_build:true comment:"修正内容"
+#   bundle exec fastlane firebase         # Ad Hoc の ipa を Firebase App Distribution で配布
+#   bundle exec fastlane firebase notes:"修正内容" skip_build:true
+#   bundle exec fastlane beta             # TestFlight にアップロード
+#   bundle exec fastlane beta changelog:"修正内容"
+#
+# ビルドは `flutter build ipa` に任せ、fastlane は番号付け・アップロードを担当します。
+
+default_platform(:ios)
+
+FLUTTER_DIR = File.expand_path("../..", __dir__)          # mobile/
+IPA_DIR = File.join(FLUTTER_DIR, "build/ios/ipa")
+
+platform :ios do
+  desc "Ad Hoc 配布用の ipa を作る（端末の UDID を Apple Developer に登録しておくこと）"
+  lane :adhoc do |options|
+    flutter_build_ipa(export_method: "ad-hoc", build_number: options[:build_number])
+    UI.success("ipa: #{lane_context[SharedValues::IPA_OUTPUT_PATH]}")
+  end
+
+  desc "Ad Hoc の ipa を Diawi にアップロードしてインストール用 URL を作る"
+  lane :diawi do |options|
+    UI.user_error!("DIAWI_TOKEN が未設定です（fastlane/.env.example を参照）") if ENV["DIAWI_TOKEN"].to_s.empty?
+
+    ipa = adhoc_ipa(options)
+    lane_context[SharedValues::UPLOADED_FILE_LINK_TO_DIAWI] = nil
+    diawireborn(
+      token: ENV["DIAWI_TOKEN"],
+      file: ipa,
+      password: ENV["DIAWI_PASSWORD"].to_s.empty? ? nil : ENV["DIAWI_PASSWORD"],
+      comment: options[:comment] || "評価用ビルド #{Time.now.strftime('%Y/%m/%d %H:%M')}",
+      timeout: 300
+    )
+    # プラグインは失敗しても警告を出すだけなので、URL ができたかどうかで成否を判定する
+    link = lane_context[SharedValues::UPLOADED_FILE_LINK_TO_DIAWI]
+    UI.user_error!("Diawi へのアップロードに失敗しました（上の警告を参照）") if link.to_s.empty?
+    UI.success("インストール用 URL: #{link}")
+  end
+
+  desc "Ad Hoc の ipa を Firebase App Distribution で配布する"
+  lane :firebase do |options|
+    UI.user_error!("FIREBASE_APP_ID が未設定です（fastlane/.env.example を参照）") if ENV["FIREBASE_APP_ID"].to_s.empty?
+
+    ipa = adhoc_ipa(options)
+
+    credentials = ENV["FIREBASE_SERVICE_ACCOUNT_PATH"].to_s
+    firebase_app_distribution(
+      app: ENV["FIREBASE_APP_ID"],
+      ipa_path: ipa,
+      service_credentials_file: credentials.empty? ? nil : File.expand_path(credentials),
+      groups: ENV["FIREBASE_GROUPS"].to_s.empty? ? nil : ENV["FIREBASE_GROUPS"],
+      testers: ENV["FIREBASE_TESTERS"].to_s.empty? ? nil : ENV["FIREBASE_TESTERS"],
+      release_notes: options[:notes] || "評価用ビルド #{Time.now.strftime('%Y/%m/%d %H:%M')}"
+    )
+  end
+
+  desc "TestFlight にアップロードする（ビルド番号は TestFlight の最新 + 1）"
+  lane :beta do |options|
+    api_key = asc_api_key
+    build_number = latest_testflight_build_number(api_key: api_key, initial_build_number: 0) + 1
+
+    flutter_build_ipa(export_method: "app-store", build_number: build_number)
+
+    groups = ENV.fetch("TESTFLIGHT_GROUPS", "").split(",").map(&:strip).reject(&:empty?)
+    upload_to_testflight(
+      api_key: api_key,
+      ipa: lane_context[SharedValues::IPA_OUTPUT_PATH],
+      changelog: options[:changelog] || "評価用ビルド #{build_number}",
+      groups: groups.empty? ? nil : groups,
+      skip_waiting_for_build_processing: groups.empty?
+    )
+  end
+
+  private_lane :asc_api_key do
+    %w[ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_PATH].each do |name|
+      UI.user_error!("#{name} が未設定です（fastlane/.env.example を参照）") if ENV[name].to_s.empty?
+    end
+    app_store_connect_api_key(
+      key_id: ENV["ASC_KEY_ID"],
+      issuer_id: ENV["ASC_ISSUER_ID"],
+      key_filepath: File.expand_path(ENV["ASC_KEY_PATH"])
+    )
+  end
+
+  # skip_build:true なら作成済みの ipa、そうでなければ Ad Hoc でビルドした ipa のパスを返す
+  private_lane :adhoc_ipa do |options|
+    if options[:skip_build]
+      ipa = Dir[File.join(IPA_DIR, "*.ipa")].first
+      UI.user_error!("ipa がありません。先に adhoc レーンを実行してください: #{IPA_DIR}") unless ipa
+      ipa
+    else
+      flutter_build_ipa(export_method: "ad-hoc", build_number: options[:build_number])
+      lane_context[SharedValues::IPA_OUTPUT_PATH]
+    end
+  end
+
+  private_lane :flutter_build_ipa do |options|
+    args = ["flutter", "build", "ipa", "--release", "--export-method", options[:export_method]]
+    args << "--build-number=#{options[:build_number]}" if options[:build_number]
+    FileUtils.rm_rf(IPA_DIR)
+    Dir.chdir(FLUTTER_DIR) { sh(*args) }
+
+    ipa = Dir[File.join(IPA_DIR, "*.ipa")].first
+    UI.user_error!("ipa ができていません: #{IPA_DIR}") unless ipa
+    lane_context[SharedValues::IPA_OUTPUT_PATH] = ipa
+  end
+end
