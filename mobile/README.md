@@ -1,12 +1,12 @@
 # Flutter 版 TODO アプリ（mobile/）
 
-Angular 版（`frontend/`）と同じ機能を持つ Flutter アプリです。Spring Boot（`backend/`）の REST API を**直接**呼び出します。
+Angular 版（`frontend/`）の機能に、TODO への画像の添付を加えた Flutter アプリです。Spring Boot（`backend/`）の REST API を**直接**呼び出します。
 
 | 項目 | 内容 |
 |---|---|
 | Flutter | 3.50（Dart 3.14）。Material は `material_ui` パッケージを使用 |
 | 対象 | iOS / Android / macOS（動作確認は iOS シミュレーター） |
-| 主なパッケージ | `shared_preferences`（接続先）、`flutter_secure_storage`（メールアドレス・パスワード）、`intl`（日時表示） |
+| 主なパッケージ | `shared_preferences`（接続先）、`flutter_secure_storage`（メールアドレス・パスワード）、`image_picker`（写真の選択・撮影）、`intl`（日時表示） |
 
 ## 起動方法
 
@@ -40,11 +40,30 @@ flutter run            # 起動中のシミュレーター / エミュレータ�
 | `/forgot-password` パスワードの再設定 | パスワードの再設定 |
 | `/reset-password` 新しいパスワードの設定 | 新しいパスワードの設定（`ResetPasswordPage`） |
 | `/confirm-email` メールアドレス変更の確認 | メールアドレス変更の確認 |
-| `/todos` TODO 画面 | TODO 画面（上に登録・編集フォーム、下に一覧） |
+| `/todos` TODO 画面 | TODO 一覧と TODO 新規追加・編集の 2 画面（[TODO の一覧と編集](#todo-の一覧と編集) を参照） |
 | `/password` パスワード変更 | パスワード変更 |
 | `/account` アカウント設定 | アカウント設定（メールアドレス変更・退会） |
 | — | **接続先サーバーの設定**（Flutter 版だけ） |
 | — | **メールの URL を入力**（Flutter 版だけ） |
+| — | **画像の表示**（Flutter 版だけ） |
+
+### TODO の一覧と編集
+
+- **一覧**: 右上の ＋ で新規追加画面、行をタップすると編集画面を開きます。完了のチェックは一覧で切り替えられます。下に引っ張るか「再読み込み」で読み直します。
+- **新規追加・編集**: 「保存」で一覧に戻ります。キャンセルや戻る操作では、入力を破棄してよいか確認します。TODO の削除は編集画面で行います。
+
+### 画像の添付
+
+TODO 1 件に画像を 3 枚まで添付できます。
+
+- 新規追加・編集画面のカメラボタンから「アルバム」か「カメラ」を選びます。カメラは、3 枚に達するか撮らずに閉じるまで続けて撮れます。
+- 送信量を抑えるため、長辺 1600px・JPEG 品質 85 を指定して縮小します。
+- サムネイルをタップすると大きく表示し、ピンチで拡大できます。削除もこの画面で行います。
+- 編集画面での追加・削除は「保存」を押したときにサーバーへ反映します。一覧から開いた画像の削除は、すぐに反映します。
+- TODO を保存できて画像の送信だけ失敗したときは、もう一度「保存」を押すと残りの画像を送ります。
+- サーバーが受け付けるのは JPEG・PNG・HEIC・WebP・GIF で、1 枚 5MB までです（`backend/` の `TodoImageService` と `spring.servlet.multipart.*`）。
+- iOS で使うカメラと写真の利用目的の文言は、`ios/Runner/Info.plist` にあります。
+- macOS 版は画像の添付に未対応です（ファイル選択の権限を付けておらず、`image_picker` も macOS のカメラに標準では対応していません）。
 
 ### メールに届く URL について
 
@@ -194,13 +213,15 @@ lib/
 ├── api/api_client.dart           REST API 呼び出し（Cookie・CSRF・401 の再サインイン）
 ├── auth/auth_service.dart        接続先・認証・アカウント API とサインイン状態
 ├── storage/local_store.dart      接続先・認証情報の保存
-├── todo/todo.dart                TODO のモデルと API 呼び出し
-├── shared/                       入力チェック・メール URL の読み取り・共通部品・サインイン後の枠
+├── todo/todo.dart                TODO のモデルと API 呼び出し（画像の送受信とメモリ上のキャッシュを含む）
+├── todo/photo_picker.dart        アルバムからの選択・カメラでの撮影
+├── shared/                       入力チェック・メール URL の読み取り・画像の表示部品・共通部品・サインイン後の枠
 └── pages/                        各画面
 test/
 ├── fake_server.dart              Spring Boot の動き（セッション・CSRF・401）をまねる偽のサーバー
+├── fake_photo_picker.dart        写真アルバム・カメラの偽物
 ├── logic_test.dart               URL 整形・入力チェック・通信（CSRF・再サインイン・保存）のテスト
-└── app_test.dart                 画面のテスト（初回起動〜TODO 登録、確認コードでの新規登録、自動サインイン など）
+└── app_test.dart                 画面のテスト（初回起動〜TODO 登録、確認コードでの新規登録、自動サインイン、TODO の編集、画像の添付 など）
 ```
 
 ## テスト
