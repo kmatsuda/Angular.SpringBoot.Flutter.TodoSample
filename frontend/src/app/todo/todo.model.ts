@@ -6,6 +6,8 @@ export interface Todo {
   completed: boolean;
   createdAt: string;
   updatedAt: string;
+  /** 添付画像の id（古い順） */
+  imageIds: number[];
 }
 
 /** 登録・更新時に送信する内容 */

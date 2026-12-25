@@ -28,4 +28,12 @@ export class TodoService {
   delete(id: number): Observable<void> {
     return this.http.delete<void>(`${this.baseUrl}/${id}`);
   }
+
+  /**
+   * 画像の URL。同じオリジン（開発時は proxy 経由）なので、<img src> にそのまま渡せばセッション Cookie 付きで読み込まれる。
+   * 画像は id ごとに変わらないため、ブラウザのキャッシュも効く。
+   */
+  imageUrl(todoId: number, imageId: number): string {
+    return `${this.baseUrl}/${todoId}/images/${imageId}`;
+  }
 }
