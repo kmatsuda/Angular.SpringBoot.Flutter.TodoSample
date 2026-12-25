@@ -185,6 +185,34 @@ Flutter 版ではアプリの「メールの URL を入力」画面に貼り付�
 `ios/TodoApp.xcodeproj` を Xcode で開いて実行します（スキーム `TodoApp`）。使い方は Flutter 版と同じです。
 詳しくは [ios/README.md](ios/README.md) を参照してください。
 
+### ポートが使用中のとき
+
+8080（バックエンド）、1025・8025（Mailpit）を別のアプリや Docker コンテナが使っていると、起動に失敗したり、別のアプリにつながったりします。
+使用中かどうかは、次のコマンドで確認できます（何も表示されなければ空いています）。
+
+```bash
+lsof -nP -iTCP:8080 -iTCP:1025 -iTCP:8025 -sTCP:LISTEN
+```
+
+使用中のポートは、設定ファイルを変えずに起動時の指定で変更できます。次は、バックエンドを 8081、Mailpit を 1026（SMTP）と 8026（受信箱）にする例です。
+
+```bash
+mailpit --smtp 127.0.0.1:1026 --listen 127.0.0.1:8026
+```
+
+```bash
+cd backend
+SERVER_PORT=8081 SPRING_MAIL_PORT=1026 ./mvnw spring-boot:run
+```
+
+バックエンドのポートを変えたら、接続する側も合わせます。
+
+| 対象 | 変えるところ |
+|---|---|
+| Flutter 版・SwiftUI 版 | アプリの接続先サーバー（例: `http://localhost:8081`） |
+| Angular 版 | `frontend/proxy.conf.json` の `target`（コミットしないよう注意） |
+| mitmweb | 転送先を `reverse:http://localhost:8081` にする。確認画面の既定も 8081 なので、`--web-port 8082` などを付けてずらす |
+
 ### 本番の SMTP サーバーを使う場合
 
 `backend/src/main/resources/application.properties` の `spring.mail.*` を書き換えます（認証情報は環境変数で渡してください）。
