@@ -6,7 +6,7 @@ Angular 版（`frontend/`）の機能に、TODO の画像の追加・削除を�
 |---|---|
 | Flutter | 3.50（Dart 3.14）。Material は `material_ui` パッケージを使用 |
 | 対象 | iOS / Android / macOS（動作確認は iOS シミュレーター） |
-| 主なパッケージ | `shared_preferences`（接続先）、`flutter_secure_storage`（メールアドレス・パスワード）、`image_picker`（写真の選択・撮影）、`intl`（日時表示） |
+| 主なパッケージ | `shared_preferences`（接続先）、`flutter_secure_storage`（メールアドレス・パスワード）、`image_picker`（写真の選択・撮影）、`intl`（日時表示）、`flutter_riverpod`（TODO 一覧の状態管理） |
 
 ## 起動方法
 
@@ -214,12 +214,14 @@ lib/
 ├── auth/auth_service.dart        接続先・認証・アカウント API とサインイン状態
 ├── storage/local_store.dart      接続先・認証情報の保存
 ├── todo/todo.dart                TODO のモデルと API 呼び出し（画像の送受信とメモリ上のキャッシュを含む）
+├── todo/todo_providers.dart      TODO 一覧の状態（Riverpod。ほかの画面は AppScope と setState のまま）
 ├── todo/photo_picker.dart        アルバムからの選択・カメラでの撮影
 ├── shared/                       入力チェック・メール URL の読み取り・画像の表示部品・共通部品・サインイン後の枠
 └── pages/                        各画面
 test/
 ├── fake_server.dart              Spring Boot の動き（セッション・CSRF・401）をまねる偽のサーバー
 ├── fake_photo_picker.dart        写真アルバム・カメラの偽物
+├── todo_providers_test.dart      TODO 一覧の状態（Riverpod）のテスト
 ├── logic_test.dart               URL 整形・入力チェック・通信（CSRF・再サインイン・保存）のテスト
 └── app_test.dart                 画面のテスト（初回起動〜TODO 登録、確認コードでの新規登録、自動サインイン、TODO の編集、画像の添付 など）
 ```
