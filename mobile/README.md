@@ -1,6 +1,6 @@
 # Flutter 版 TODO アプリ（mobile/）
 
-Angular 版（`frontend/`）の機能に、TODO への画像の添付を加えた Flutter アプリです。Spring Boot（`backend/`）の REST API を**直接**呼び出します。
+Angular 版（`frontend/`）の機能に、TODO の画像の追加・削除を加えた Flutter アプリです（Angular 版の画像は表示だけ）。Spring Boot（`backend/`）の REST API を**直接**呼び出します。
 
 | 項目 | 内容 |
 |---|---|
@@ -41,11 +41,11 @@ flutter run            # 起動中のシミュレーター / エミュレータ�
 | `/reset-password` 新しいパスワードの設定 | 新しいパスワードの設定（`ResetPasswordPage`） |
 | `/confirm-email` メールアドレス変更の確認 | メールアドレス変更の確認 |
 | `/todos` TODO 画面 | TODO 一覧と TODO 新規追加・編集の 2 画面（[TODO の一覧と編集](#todo-の一覧と編集) を参照） |
+| `/todos` のサムネイルから開く画像の拡大表示 | 画像の表示（ピンチでの拡大と削除もできる） |
 | `/password` パスワード変更 | パスワード変更 |
 | `/account` アカウント設定 | アカウント設定（メールアドレス変更・退会） |
 | — | **接続先サーバーの設定**（Flutter 版だけ） |
 | — | **メールの URL を入力**（Flutter 版だけ） |
-| — | **画像の表示**（Flutter 版だけ） |
 
 ### TODO の一覧と編集
 
