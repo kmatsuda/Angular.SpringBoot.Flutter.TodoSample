@@ -1,126 +1,87 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api/api_client.dart';
-import '../app_scope.dart';
 import '../routes.dart';
 import '../shared/signed_in_scaffold.dart';
 import '../shared/todo_images.dart';
 import '../shared/ui.dart';
 import '../todo/todo.dart';
+import '../todo/todo_providers.dart';
 import 'image_viewer_page.dart';
 import 'todo_edit_page.dart';
 
 /// TODO 一覧画面（サインイン中ユーザーの TODO だけを表示する）。
 /// ナビゲーションバーの ＋ で新規追加画面、行をタップで編集画面（[TodoEditPage]）へ移る。
-class TodosPage extends StatefulWidget {
+///
+/// 一覧の状態は [todoListProvider] が持つので、この画面は State を持たない。
+class TodosPage extends ConsumerWidget {
   const TodosPage({super.key});
 
-  @override
-  State<TodosPage> createState() => _TodosPageState();
-}
-
-class _TodosPageState extends State<TodosPage> {
   static final _dateFormat = DateFormat('yyyy/MM/dd HH:mm');
 
-  List<Todo> _todos = [];
-  String? _error;
-  bool _loading = false;
-
-  TodoService get _service => AppScope.read(context).todos;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  /// Read: 一覧取得
-  Future<void> _load() async {
-    setState(() => _loading = true);
-    try {
-      final todos = await _service.list();
-      if (!mounted) return;
-      setState(() {
-        _todos = todos;
-        _loading = false;
-        _error = null;
-      });
-    } on ApiException catch (e) {
-      _handleError(e);
-    }
-  }
-
   /// 新規追加・編集画面を開き、保存・削除されたら一覧を読み直す
-  Future<void> _openEditor([Todo? todo]) async {
-    if (await TodoEditPage.open(context, todo: todo)) {
-      await _load();
-    }
-  }
-
-  /// Update: 完了チェックの切り替え
-  Future<void> _toggleCompleted(Todo todo) async {
-    try {
-      await _service.update(
-        todo.id,
-        TodoRequest(title: todo.title, description: todo.description, completed: !todo.completed),
-      );
-      await _load();
-    } on ApiException catch (e) {
-      _handleError(e);
-    }
+  Future<void> _openEditor(BuildContext context, WidgetRef ref, [Todo? todo]) async {
+    final changed = await TodoEditPage.open(context, todo: todo);
+    if (changed && context.mounted) await ref.read(todoListProvider.notifier).reload();
   }
 
   /// 画像を表示する。削除したら一覧を読み直す
-  Future<void> _openImage(Todo todo, int imageId) async {
+  Future<void> _openImage(BuildContext context, WidgetRef ref, Todo todo, int imageId) async {
+    final service = ref.read(todoServiceProvider);
     final deleted = await ImageViewerPage.open(
       context,
       image: ServerImage(todoId: todo.id, imageId: imageId, fit: BoxFit.contain),
-      onDelete: () => _service.deleteImage(todo.id, imageId),
+      onDelete: () => service.deleteImage(todo.id, imageId),
     );
-    if (deleted) await _load();
-  }
-
-  void _handleError(ApiException e) {
-    if (!mounted) return;
-    setState(() {
-      _loading = false;
-      _error = e.message;
-    });
+    if (deleted && context.mounted) await ref.read(todoListProvider.notifier).reload();
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    // watch: 一覧の状態が変わるたびに描き直す
+    final todos = ref.watch(todoListProvider);
+    // read: 操作を呼ぶだけなので監視しない
+    Future<void> reload() => ref.read(todoListProvider.notifier).reload();
+
     return SignedInScaffold(
       title: 'TODO 管理',
       current: Routes.todos,
-      actions: [IconButton(icon: const Icon(Icons.add), tooltip: '新規追加', onPressed: _openEditor)],
+      actions: [IconButton(icon: const Icon(Icons.add), tooltip: '新規追加', onPressed: () => _openEditor(context, ref))],
       body: RefreshIndicator(
-        onRefresh: _load,
+        onRefresh: reload,
         child: PageBody(
           maxWidth: 960,
           subtitle: const Text('Flutter + Spring Boot + SQLite CRUD サンプル'),
-          children: [if (_error != null) MessageBox.alert(_error!), _buildList()],
+          children: [
+            if (todos.error case final error?) MessageBox.alert(_errorMessage(error)),
+            _buildList(context, ref, todos, reload),
+          ],
         ),
       ),
     );
   }
 
-  Widget _buildList() {
+  static String _errorMessage(Object error) => error is ApiException ? error.message : '予期しないエラーが発生しました';
+
+  Widget _buildList(BuildContext context, WidgetRef ref, AsyncValue<List<Todo>> todos, VoidCallback reload) {
+    // 読み直し中や失敗したときは、前回の一覧が入っている。一度も取得できていなければ null
+    final items = todos.value ?? const <Todo>[];
     return SectionCard(
       children: [
         Row(
           children: [
             Expanded(
-              child: Text('一覧 (${_todos.length} 件)', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
+              child: Text('一覧 (${items.length} 件)', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
             ),
-            OutlinedButton(onPressed: _load, child: const Text('再読み込み')),
+            OutlinedButton(onPressed: reload, child: const Text('再読み込み')),
           ],
         ),
         const SizedBox(height: 8),
-        if (_loading && _todos.isEmpty)
+        if (todos.isLoading && items.isEmpty)
           const Padding(padding: EdgeInsets.symmetric(vertical: 16), child: Text('読み込み中...'))
-        else if (_todos.isEmpty)
+        else if (items.isEmpty)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 16),
             child: Text(
@@ -130,15 +91,15 @@ class _TodosPageState extends State<TodosPage> {
             ),
           )
         else
-          for (final todo in _todos) _buildItem(todo),
+          for (final todo in items) _buildItem(context, ref, todo),
       ],
     );
   }
 
-  Widget _buildItem(Todo todo) {
+  Widget _buildItem(BuildContext context, WidgetRef ref, Todo todo) {
     return InkWell(
       key: ValueKey(todo.id),
-      onTap: () => _openEditor(todo),
+      onTap: () => _openEditor(context, ref, todo),
       child: Container(
         decoration: const BoxDecoration(
           border: Border(bottom: BorderSide(color: Color(0xFFEEEEEE))),
@@ -149,7 +110,7 @@ class _TodosPageState extends State<TodosPage> {
           children: [
             Checkbox(
               value: todo.completed,
-              onChanged: (_) => _toggleCompleted(todo),
+              onChanged: (_) => ref.read(todoListProvider.notifier).toggleCompleted(todo),
               semanticLabel: '「${todo.title}」を完了にする',
             ),
             Expanded(
@@ -181,7 +142,7 @@ class _TodosPageState extends State<TodosPage> {
                               key: ValueKey('image-$imageId'),
                               size: 56,
                               label: '「${todo.title}」の画像 ${index + 1}',
-                              onTap: () => _openImage(todo, imageId),
+                              onTap: () => _openImage(context, ref, todo, imageId),
                               child: ServerImage(todoId: todo.id, imageId: imageId, size: 56),
                             ),
                         ],

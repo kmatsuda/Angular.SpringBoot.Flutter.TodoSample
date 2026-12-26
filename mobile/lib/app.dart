@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app_scope.dart';
@@ -17,6 +18,7 @@ import 'shared/mail_link.dart';
 import 'startup.dart';
 import 'todo/photo_picker.dart';
 import 'todo/todo.dart';
+import 'todo/todo_providers.dart';
 
 /// アプリ全体（Angular 版の app.ts / app.routes.ts に相当）
 class TodoApp extends StatefulWidget {
@@ -77,21 +79,25 @@ class _TodoAppState extends State<TodoApp> {
 
   @override
   Widget build(BuildContext context) {
-    return AppScope(
-      auth: widget.auth,
-      todos: widget.todos,
-      photos: _photos,
-      child: MaterialApp(
-        title: 'TODO 管理',
-        navigatorKey: _navigatorKey,
-        debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1976D2)),
-          scaffoldBackgroundColor: const Color(0xFFF4F5F7),
-          appBarTheme: const AppBarTheme(backgroundColor: Color(0xFF1F2937), foregroundColor: Colors.white),
+    // Riverpod（TODO 一覧画面）と AppScope（それ以外の画面）を併用する。どちらも同じ TodoService を使う
+    return ProviderScope(
+      overrides: [todoServiceProvider.overrideWithValue(widget.todos)],
+      child: AppScope(
+        auth: widget.auth,
+        todos: widget.todos,
+        photos: _photos,
+        child: MaterialApp(
+          title: 'TODO 管理',
+          navigatorKey: _navigatorKey,
+          debugShowCheckedModeBanner: false,
+          theme: ThemeData(
+            colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF1976D2)),
+            scaffoldBackgroundColor: const Color(0xFFF4F5F7),
+            appBarTheme: const AppBarTheme(backgroundColor: Color(0xFF1F2937), foregroundColor: Colors.white),
+          ),
+          initialRoute: '/',
+          onGenerateRoute: _route,
         ),
-        initialRoute: '/',
-        onGenerateRoute: _route,
       ),
     );
   }
