@@ -2,9 +2,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_scope.dart';
 import '../routes.dart';
+import 'home_tabs.dart';
 
 /// サインイン後の画面の枠。Angular 版のヘッダー（TODO / パスワード変更 / アカウント設定 / メールアドレス / サインアウト）を
-/// ドロワーメニューにまとめる。
+/// ドロワーメニューにまとめる。タブの中の画面（HomePage）では、画面下にタブバーも表示する。
 class SignedInScaffold extends StatelessWidget {
   const SignedInScaffold({super.key, required this.title, required this.current, required this.body, this.actions});
 
@@ -20,11 +21,16 @@ class SignedInScaffold extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final auth = AppScope.of(context).auth;
+    final tabs = HomeTabScope.maybeOf(context);
     final email = auth.user?.email ?? '';
 
     void open(String route) {
       Navigator.pop(context); // ドロワーを閉じる
-      if (route != current) {
+      if (route == current) return;
+      final tab = HomeTab.of(route);
+      if (tabs != null && tab != null) {
+        tabs.select(tab); // タブの中同士なら、画面を作り直さずに切り替える
+      } else {
         Routes.go(context, route);
       }
     }
@@ -82,6 +88,7 @@ class SignedInScaffold extends StatelessWidget {
         ),
       ),
       body: body,
+      bottomNavigationBar: tabs == null ? null : HomeTabBar(scope: tabs),
     );
   }
 }

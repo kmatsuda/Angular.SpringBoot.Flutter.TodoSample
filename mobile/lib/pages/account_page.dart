@@ -185,7 +185,6 @@ class _AccountPageState extends State<AccountPage> {
               ),
             ],
           ),
-          LinkList(links: [('TODO 画面に戻る', () => Routes.go(context, Routes.todos))]),
         ],
       ),
     );

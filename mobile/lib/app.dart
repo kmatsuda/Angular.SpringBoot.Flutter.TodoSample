@@ -2,17 +2,17 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app_scope.dart';
 import 'auth/auth_service.dart';
-import 'pages/account_page.dart';
 import 'pages/change_password_page.dart';
 import 'pages/confirm_email_page.dart';
 import 'pages/forgot_password_page.dart';
+import 'pages/home_page.dart';
 import 'pages/mail_link_page.dart';
 import 'pages/server_page.dart';
 import 'pages/reset_password_page.dart';
 import 'pages/signin_page.dart';
 import 'pages/signup_page.dart';
-import 'pages/todos_page.dart';
 import 'routes.dart';
+import 'shared/home_tabs.dart';
 import 'shared/mail_link.dart';
 import 'startup.dart';
 import 'todo/photo_picker.dart';
@@ -63,9 +63,9 @@ class _TodoAppState extends State<TodoApp> {
       Routes.mailLink => MailLinkPage(expected: args is MailLinkKind ? args : null),
       Routes.resetPassword => ResetPasswordPage(token: args as String?),
       Routes.confirmEmail => ConfirmEmailPage(token: args as String?),
-      Routes.todos => const TodosPage(),
+      Routes.todos => const HomePage(),
       Routes.password => const ChangePasswordPage(),
-      Routes.account => const AccountPage(),
+      Routes.account => const HomePage(initialTab: HomeTab.account),
       '/' => const StartupPage(),
       _ => SignInPage(args: args is SignInArgs ? args : const SignInArgs()),
     };

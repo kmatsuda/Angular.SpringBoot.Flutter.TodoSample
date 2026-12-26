@@ -334,6 +334,85 @@ void main() {
     expect(find.bySemanticsLabel(RegExp('「写真付き」の画像')), findsOneWidget);
   });
 
+  Finder tab(String label) => find.descendant(of: find.byType(NavigationBar), matching: find.text(label));
+
+  int listRequests() => server.log.where((l) => l == 'GET /api/todos').length;
+
+  testWidgets('タブ: TODO 一覧とアカウント設定を切り替えても、入力中の内容が残り、一覧を読み直さない', (tester) async {
+    await signedIn(tester);
+    expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 0);
+    expect(listRequests(), 1);
+
+    await tester.tap(tab('アカウント設定'));
+    await tester.pumpAndSettle();
+    expect(find.text('メールアドレスの変更'), findsOneWidget);
+    expect(find.text('一覧 (0 件)'), findsNothing);
+    expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 1);
+
+    final newEmail = find.widgetWithText(TextFormField, '新しいメールアドレス');
+    await tester.tap(newEmail);
+    await tester.enterText(newEmail, 'new@example.com');
+    await tester.tap(tab('TODO 一覧'));
+    await tester.pumpAndSettle();
+    expect(find.text('一覧 (0 件)'), findsOneWidget);
+    expect(tester.testTextInput.isVisible, isFalse, reason: 'キーボードを残さない');
+
+    await tester.tap(tab('アカウント設定'));
+    await tester.pumpAndSettle();
+    expect(find.text('new@example.com'), findsOneWidget);
+    expect(listRequests(), 1);
+  });
+
+  testWidgets('タブ: スクロール位置はタブごとに別々', (tester) async {
+    await signedIn(tester);
+    tester.view.physicalSize = const Size(1170, 1200); // どちらのタブもスクロールできる高さ
+    await tester.tap(tab('アカウント設定'));
+    await tester.pumpAndSettle();
+    double offset() => tester.state<ScrollableState>(find.byType(Scrollable).first).position.pixels;
+    await tester.drag(find.text('メールアドレスの変更'), const Offset(0, -150));
+    await tester.pumpAndSettle();
+    final scrolled = offset();
+    expect(scrolled, greaterThan(0));
+
+    await tester.tap(tab('TODO 一覧'));
+    await tester.pumpAndSettle();
+    expect(offset(), 0);
+    await tester.tap(tab('アカウント設定'));
+    await tester.pumpAndSettle();
+    expect(offset(), scrolled);
+  });
+
+  testWidgets('タブ: メニューからも切り替えられ、パスワード変更画面にはタブバーを出さない', (tester) async {
+    await signedIn(tester);
+    Future<void> openMenu(String label) async {
+      await tester.tap(find.byTooltip('Open navigation menu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, label));
+      await tester.pumpAndSettle();
+    }
+
+    await openMenu('アカウント設定');
+    expect(find.text('メールアドレスの変更'), findsOneWidget);
+    expect(find.byType(Drawer), findsNothing);
+    await openMenu('TODO');
+    expect(find.text('一覧 (0 件)'), findsOneWidget);
+    expect(listRequests(), 1, reason: '画面を作り直さない');
+
+    await openMenu('パスワード変更');
+    expect(find.byType(NavigationBar), findsNothing);
+    await openMenu('アカウント設定');
+    expect(find.text('メールアドレスの変更'), findsOneWidget);
+    expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 1);
+  });
+
+  testWidgets('タブ: 新規追加画面はタブバーごと覆う', (tester) async {
+    await signedIn(tester);
+    await tester.tap(find.byTooltip('新規追加'));
+    await tester.pumpAndSettle();
+    expect(find.text('TODO 新規追加'), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
+  });
+
   testWidgets('保存済みの接続先に接続できないときは設定画面にエラーを出す', (tester) async {
     server.reachable = false;
     await startApp(tester, MemoryLocalStore(serverUrl: 'http://localhost:8080'));
